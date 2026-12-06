@@ -406,7 +406,7 @@ export default function Publications({ openalexId, inline = false }: Publication
         <EmptyState
           icon={FileText}
           title="No Publications"
-          description="No publications available. Please sync your data in the admin panel."
+          description="OpenAlex hasn't linked any publications to this author record yet. They'll appear here automatically once it does."
         />
       ) : filteredAndSortedPublications.length === 0 ? (
         <EmptyState

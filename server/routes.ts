@@ -838,7 +838,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       if (!req.tenant || req.isMarketingSite) return next();
       const profile = await storage.getResearcherProfileByTenant(req.tenant.id).catch(() => null);
-      if (!profile || !profile.openalexId || !profile.isPublic) return next();
+      if (!profile || !profile.openalexId || !profile.isPublic) {
+        // An unlinked or hidden site shows a "coming soon" page; keep it out of
+        // search results until there is a real portfolio behind it.
+        res.set('X-Robots-Tag', 'noindex');
+        return next();
+      }
 
       const researcherData = await storage.getOpenalexData(profile.openalexId, 'researcher').catch(() => null);
       const liveResearcher: any = researcherData?.data;

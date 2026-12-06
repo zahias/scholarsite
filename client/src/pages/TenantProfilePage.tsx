@@ -83,13 +83,15 @@ export default function TenantProfilePage() {
           <Card>
             <CardContent className="pt-6">
               <div className="text-center">
-                <h1 className="text-3xl font-bold mb-4">Profile Not Configured</h1>
+                {/* Visitors used to see "Please log in to configure your OpenAlex
+                    ID" here, which reads as broken. Show a neutral coming-soon page
+                    with a quiet owner link instead. */}
+                <h1 className="text-3xl font-bold mb-4">This portfolio is coming soon</h1>
                 <p className="text-muted-foreground mb-8 max-w-2xl mx-auto">
-                  This researcher profile hasn't been set up yet. Please log in to configure your OpenAlex ID.
+                  The researcher is still setting up this page. Please check back shortly.
                 </p>
-                <a href="/dashboard/login"
-                  className="inline-flex items-center justify-center px-6 py-3 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors">
-                  Log In to Configure
+                <a href="/dashboard/login" className="text-sm text-muted-foreground underline underline-offset-2">
+                  Owner sign in
                 </a>
               </div>
             </CardContent>
@@ -133,7 +135,7 @@ export default function TenantProfilePage() {
         {profileData?.claimState === "inactive" && (
           <div className="fixed bottom-0 left-0 right-0 z-50 bg-primary text-primary-foreground border-t border-primary/20 shadow-lg">
             <div className="profile-wide-container py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <p className="text-sm font-medium text-center sm:text-left">This Scholar.name profile is inactive. Showing public OpenAlex data.</p>
+              <p className="text-sm font-medium text-center sm:text-left">Showing this researcher&rsquo;s public OpenAlex record.</p>
               <a href="/dashboard/login" className="inline-flex items-center justify-center bg-white text-primary px-5 py-2 rounded-md font-semibold">Owner Sign In</a>
             </div>
           </div>

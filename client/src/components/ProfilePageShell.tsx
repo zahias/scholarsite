@@ -84,7 +84,10 @@ export default function ProfilePageShell({
   identityCardId,
   profileHostname,
 }: ProfilePageShellProps) {
-  const profileHandle = profileHostname || `${displayName.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 28) || "researcher"}.scholar.name`;
+  // Only show an address that actually exists. Previously a handle was made up
+  // from the display name (e.g. "researcher.scholar.name" for non-Latin names,
+  // or "zahiabdulsater.scholar.name" when the real one is zahi.scholar.name).
+  const profileHandle = profileHostname || null;
   const honorific = title?.trim();
   const fullDisplayName = honorific ? `${honorific} ${displayName}` : displayName;
   const visibleTopics = topics
@@ -125,9 +128,9 @@ export default function ProfilePageShell({
                       <a href={affiliationUrl} target="_blank" rel="noopener noreferrer">{part}</a>
                     ) : part}
                   </span>
-                )) : "Research professional"}
+                )) : null}
               </p>
-              <span>{profileHandle}</span>
+              {profileHandle && <span>{profileHandle}</span>}
             </div>
           </div>
           <div className="profile-portfolio-rule" aria-hidden="true" />

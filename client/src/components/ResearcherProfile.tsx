@@ -124,8 +124,9 @@ function ResearcherProfileInner() {
   const claimState = researcherData?.claimState || (isPreview ? "unclaimed" : "active");
   const previewBanner = claimState === "inactive"
     ? {
-        desktop: "This Scholar.name profile is inactive. OpenAlex data remains available.",
-        mobile: "Inactive profile — showing OpenAlex data.",
+        // Don't announce to visitors that the owner's plan lapsed.
+        desktop: "Showing this researcher's public OpenAlex record.",
+        mobile: "Public OpenAlex record.",
         action: "Owner Sign In",
         onClick: () => navigate("/dashboard/login"),
       }
