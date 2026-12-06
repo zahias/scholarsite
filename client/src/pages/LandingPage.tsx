@@ -108,6 +108,10 @@ const citationBars = [
 ];
 
 // ───── Component ─────
+// Set VITE_DEMO_PROFILE_PATH at build time to a claimed, fully set-up
+// showcase portfolio; the fallback is a public OpenAlex preview.
+const DEMO_PROFILE_PATH: string = import.meta.env.VITE_DEMO_PROFILE_PATH || "/researcher/A5037710835";
+
 export default function LandingPage() {
   const [, navigate] = useLocation();
   const [searchQuery, setSearchQuery] = useState("");
@@ -240,7 +244,7 @@ export default function LandingPage() {
                   Start free 14-day trial
                 </Link>
                 <Link
-                  href="/researcher/A5037710835"
+                  href={DEMO_PROFILE_PATH}
                   className="text-white/70 hover:text-white text-[14px] transition-colors underline underline-offset-4"
                   onClick={() => window.scrollTo(0, 0)}
                 >
