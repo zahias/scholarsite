@@ -91297,6 +91297,9 @@ var researcherProfiles = pgTable("researcher_profiles", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
   openalexId: varchar("openalex_id").unique(),
+  // Extra OpenAlex author records merged into this profile (OpenAlex sometimes
+  // splits one person across several IDs). Works are fetched for all of them.
+  linkedOpenalexIds: jsonb("linked_openalex_ids").$type(),
   displayName: text("display_name"),
   title: text("title"),
   bio: text("bio"),
@@ -91513,7 +91516,8 @@ var updateThemeSchema = insertThemeSchema.partial().extend({
 var insertResearcherProfileSchema = createInsertSchema(researcherProfiles).omit({
   id: true,
   createdAt: true,
-  updatedAt: true
+  updatedAt: true,
+  linkedOpenalexIds: true
 }).extend({
   openalexId: z.string().transform((val) => {
     const trimmed = val.trim();
@@ -92156,6 +92160,17 @@ var DatabaseStorage = class {
     const [profile] = await db.select().from(researcherProfiles).where(eq(researcherProfiles.openalexId, openalexId));
     return profile;
   }
+  // Finds the profile that has merged this author ID in as an extra record.
+  async getProfileLinkingOpenalexId(openalexId) {
+    const [profile] = await db.select().from(researcherProfiles).where(sql`${researcherProfiles.linkedOpenalexIds} @> ${JSON.stringify([openalexId])}::jsonb`);
+    return profile;
+  }
+  // Removes publications a sync no longer returns (e.g. after unlinking a record).
+  async prunePublications(openalexId, keepWorkIds) {
+    if (keepWorkIds.length === 0) return 0;
+    const removed = await db.delete(publications).where(and(eq(publications.openalexId, openalexId), sql`${publications.workId} NOT IN (${sql.join(keepWorkIds.map((id) => sql`${id}`), sql`, `)})`)).returning({ id: publications.id });
+    return removed.length;
+  }
   async getAllPublicResearcherProfiles() {
     return await db.select().from(researcherProfiles).where(eq(researcherProfiles.isPublic, true)).orderBy(desc(researcherProfiles.updatedAt));
   }
@@ -92686,6 +92701,12 @@ var MemoryStorage = class {
   // Minimal methods used by the public routes. Other methods return safe defaults.
   async getResearcherProfileByOpenalexId(_openalexId) {
     return void 0;
+  }
+  async getProfileLinkingOpenalexId(_openalexId) {
+    return void 0;
+  }
+  async prunePublications(_openalexId, _keepWorkIds) {
+    return 0;
   }
   async getResearcherProfileByTenant(_tenantId) {
     return void 0;
@@ -94276,8 +94297,10 @@ var OpenAlexService = class {
     }
     return await response.json();
   }
-  async getResearcherWorks(openalexId) {
-    const cleanId = openalexId.startsWith("A") ? openalexId : `A${openalexId}`;
+  // Extra author IDs are OR-ed into one filter, so OpenAlex returns each work
+  // once even when several of the researcher's records are on it.
+  async getResearcherWorks(openalexId, linkedIds = []) {
+    const cleanId = [openalexId, ...linkedIds].map((id) => id.startsWith("A") ? id : `A${id}`).filter((id, index, all) => all.indexOf(id) === index).join("|");
     const fetchPage = async (page) => {
       const query = new URLSearchParams({
         filter: `authorships.author.id:${cleanId}`,
@@ -94324,6 +94347,16 @@ var OpenAlexService = class {
         }
         throw error;
       }
+      const profile = await storage.getResearcherProfileByOpenalexId(openalexId).catch(() => void 0);
+      const linkedIds = (profile?.linkedOpenalexIds ?? []).filter((id) => id && id !== openalexId);
+      const linkedResearchers = [];
+      for (const linkedId of linkedIds) {
+        try {
+          linkedResearchers.push(await this.getResearcher(linkedId));
+        } catch (error) {
+          console.warn(`Linked OpenAlex record ${linkedId} for ${openalexId} could not be fetched:`, error);
+        }
+      }
       await storage.upsertOpenalexData({
         openalexId,
         dataType: "researcher",
@@ -94359,7 +94392,7 @@ var OpenAlexService = class {
       }
       let worksResponse;
       try {
-        worksResponse = await this.getResearcherWorks(openalexId);
+        worksResponse = await this.getResearcherWorks(openalexId, linkedResearchers.map((r2) => String(r2.id).replace("https://openalex.org/", "")));
       } catch (error) {
         if (error instanceof Error && error.message.includes("404")) {
           console.log(`OpenAlex works for ${openalexId} not found (404) - skipping works sync`);
@@ -94392,6 +94425,19 @@ var OpenAlexService = class {
           await storage.upsertPublications(publications2);
         }
       }
+      if (worksResponse.results.length > 0 && worksResponse.results.length >= worksResponse.meta.count) {
+        const removed = await storage.prunePublications(openalexId, worksResponse.results.map((work) => work.id));
+        if (removed > 0) console.log(`Removed ${removed} publications no longer attributed to ${openalexId}`);
+      }
+      if (linkedResearchers.length > 0) {
+        const merged = {
+          ...researcher,
+          works_count: worksResponse.meta.count,
+          cited_by_count: researcher.cited_by_count + linkedResearchers.reduce((sum, r2) => sum + (r2.cited_by_count || 0), 0),
+          linked_ids: linkedResearchers.map((r2) => r2.id)
+        };
+        await storage.upsertOpenalexData({ openalexId, dataType: "researcher", data: merged });
+      }
       await storage.upsertOpenalexData({
         openalexId,
         dataType: "works",
@@ -94400,8 +94446,8 @@ var OpenAlexService = class {
       console.log(`Successfully synced data for researcher: ${openalexId}`);
       return {
         publicationsProcessed,
-        worksCount: researcher.works_count || 0,
-        citedByCount: researcher.cited_by_count || 0
+        worksCount: linkedResearchers.length > 0 ? worksResponse.meta.count : researcher.works_count || 0,
+        citedByCount: researcher.cited_by_count + linkedResearchers.reduce((sum, r2) => sum + (r2.cited_by_count || 0), 0)
       };
     } catch (error) {
       console.error(`Error syncing researcher data for ${openalexId}:`, error);
@@ -108492,6 +108538,10 @@ router.post("/register", registerRateLimit, async (req, res) => {
       if (claimedProfile && claimedProfile.tenantId) {
         return res.status(400).json({ message: "This researcher profile is already registered. Try logging in instead." });
       }
+      const linkingProfile = await storage.getProfileLinkingOpenalexId(validatedData.openalexId);
+      if (linkingProfile) {
+        return res.status(400).json({ message: "This researcher profile is already part of another portfolio. Try logging in instead." });
+      }
     }
     const passwordHash = await bcryptjs_default.hash(validatedData.password, 12);
     const verificationToken = crypto14.randomBytes(32).toString("hex");
@@ -110180,6 +110230,71 @@ router4.patch("/profile", isAuthenticated, async (req, res) => {
   } catch (error) {
     console.error("Error updating profile:", error);
     res.status(500).json({ message: "Failed to update profile" });
+  }
+});
+var linkedIdsSchema = z.object({
+  ids: z.array(z.string().trim()).max(5, "You can link up to 5 extra records.")
+});
+router4.put("/linked-openalex-ids", isAuthenticated, async (req, res) => {
+  try {
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) {
+      return res.status(404).json({ message: "No portfolio found for this account" });
+    }
+    const profile = await storage.getResearcherProfileByTenant(user.tenantId);
+    if (!profile?.openalexId) {
+      return res.status(400).json({ message: "Connect your main OpenAlex profile first." });
+    }
+    const { ids: rawIds } = linkedIdsSchema.parse(req.body);
+    const ids = [];
+    for (const raw of rawIds) {
+      const match = raw.match(/(A\d{4,15})\s*$/i);
+      if (!match) {
+        return res.status(400).json({ message: `"${raw}" isn't an OpenAlex author ID (it looks like A5012345678).` });
+      }
+      const id = match[1].toUpperCase();
+      if (id === profile.openalexId || ids.includes(id)) continue;
+      const owner = await storage.getResearcherProfileByOpenalexId(id);
+      const linker = await storage.getProfileLinkingOpenalexId(id);
+      if (owner && owner.tenantId !== user.tenantId || linker && linker.tenantId !== user.tenantId) {
+        return res.status(409).json({ message: `${id} already belongs to another Scholar.name portfolio.` });
+      }
+      ids.push(id);
+    }
+    const previous = profile.linkedOpenalexIds ?? [];
+    const added = ids.filter((id) => !previous.includes(id));
+    const addedNames = [];
+    for (const id of added) {
+      try {
+        const author = await openalexService3.getResearcher(id);
+        addedNames.push(`${author.display_name} (${id}, ${author.works_count} works)`);
+      } catch {
+        return res.status(400).json({ message: `${id} wasn't found in OpenAlex.` });
+      }
+    }
+    await storage.updateTenantProfile(user.tenantId, { linkedOpenalexIds: ids });
+    if (added.length > 0) {
+      const tenant = await storage.getTenant(user.tenantId);
+      if (tenant) {
+        await storage.updateTenant(tenant.id, {
+          notes: `[${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}] Researcher linked extra OpenAlex records: ${added.join(", ")}${tenant.notes ? `
+${tenant.notes}` : ""}`
+        });
+      }
+      sendAdminAlertEmail(`Extra OpenAlex records linked by ${user.email}`, [
+        `${user.firstName || ""} ${user.lastName || ""} <${user.email}> (main record ${profile.openalexId}) linked:`,
+        ...addedNames,
+        "Check they're the same person; remove them from the customer's profile if not."
+      ]).catch((err) => console.error("Linked-records alert email failed:", err));
+    }
+    openalexService3.syncResearcherData(profile.openalexId).then(() => storage.updateTenantProfile(user.tenantId, { lastSyncedAt: /* @__PURE__ */ new Date() })).catch((err) => console.error("Sync after linking records failed:", err));
+    return res.json({ linkedOpenalexIds: ids });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: error.errors[0]?.message || "Invalid request" });
+    }
+    console.error("Error linking OpenAlex records:", error);
+    return res.status(500).json({ message: "Failed to update linked records" });
   }
 });
 router4.patch("/subdomain", isAuthenticated, async (req, res) => {
@@ -113735,6 +113850,7 @@ async function runMigrations() {
     await run("researcher_profiles.current_affiliation", `ALTER TABLE "researcher_profiles" ADD COLUMN IF NOT EXISTS "current_affiliation" text;`);
     await run("researcher_profiles.tenant_id", `ALTER TABLE "researcher_profiles" ADD COLUMN IF NOT EXISTS "tenant_id" varchar REFERENCES "tenants"("id");`);
     await run("researcher_profiles.profile_image_url", `ALTER TABLE "researcher_profiles" ADD COLUMN IF NOT EXISTS "profile_image_url" varchar;`);
+    await run("researcher_profiles.linked_openalex_ids", `ALTER TABLE "researcher_profiles" ADD COLUMN IF NOT EXISTS "linked_openalex_ids" jsonb;`);
     await run("researcher_profiles.current_position", `ALTER TABLE "researcher_profiles" ADD COLUMN IF NOT EXISTS "current_position" text;`);
     await run("researcher_profiles.current_affiliation_url", `ALTER TABLE "researcher_profiles" ADD COLUMN IF NOT EXISTS "current_affiliation_url" varchar;`);
     await run("researcher_profiles.current_affiliation_start_date", `ALTER TABLE "researcher_profiles" ADD COLUMN IF NOT EXISTS "current_affiliation_start_date" date;`);
