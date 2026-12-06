@@ -91244,6 +91244,9 @@ var tenants = pgTable("tenants", {
   // Reference to themes table
   // Trial
   trialEndsAt: timestamp("trial_ends_at"),
+  // Ownership: a self-serve signup can name any OpenAlex author, so the public
+  // site stays offline until an admin approves the claim (null = not approved).
+  claimApprovedAt: timestamp("claim_approved_at"),
   // Contact
   contactEmail: varchar("contact_email"),
   notes: text("notes"),
@@ -91448,7 +91451,8 @@ var registerUserSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
   lastName: z.string().min(1, "Last name is required"),
   openalexId: z.string().optional(),
-  affiliation: z.string().optional()
+  affiliation: z.string().optional(),
+  subdomain: z.string().trim().toLowerCase().optional()
 });
 var loginUserSchema = z.object({
   email: z.string().email("Invalid email address"),
@@ -91852,6 +91856,100 @@ if (!process.env.DATABASE_URL) {
 
 // server/storage.ts
 import crypto2 from "crypto";
+
+// shared/subdomain.ts
+var SUBDOMAIN_MIN_LENGTH = 3;
+var SUBDOMAIN_MAX_LENGTH = 40;
+var RESERVED_SUBDOMAINS = /* @__PURE__ */ new Set([
+  "www",
+  "app",
+  "api",
+  "admin",
+  "administrator",
+  "dashboard",
+  "login",
+  "logout",
+  "signup",
+  "register",
+  "account",
+  "accounts",
+  "settings",
+  "billing",
+  "checkout",
+  "pay",
+  "payments",
+  "mail",
+  "email",
+  "smtp",
+  "imap",
+  "pop",
+  "ftp",
+  "ns1",
+  "ns2",
+  "dns",
+  "cdn",
+  "static",
+  "assets",
+  "media",
+  "files",
+  "uploads",
+  "img",
+  "images",
+  "blog",
+  "news",
+  "help",
+  "support",
+  "docs",
+  "status",
+  "about",
+  "contact",
+  "privacy",
+  "terms",
+  "legal",
+  "security",
+  "abuse",
+  "scholar",
+  "scholarname",
+  "official",
+  "team",
+  "staff",
+  "root",
+  "test",
+  "demo",
+  "example",
+  "dev",
+  "staging",
+  "beta",
+  "preview",
+  "researcher",
+  "researchers",
+  "profile",
+  "profiles"
+]);
+var SUBDOMAIN_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
+function slugifyForSubdomain(value) {
+  return value.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss").replace(/[æÆ]/g, "ae").replace(/[øØ]/g, "o").replace(/[łŁ]/g, "l").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").replace(/-{2,}/g, "-").slice(0, SUBDOMAIN_MAX_LENGTH).replace(/-+$/g, "");
+}
+function validateSubdomain(subdomain) {
+  if (subdomain.length < SUBDOMAIN_MIN_LENGTH) {
+    return `Use at least ${SUBDOMAIN_MIN_LENGTH} characters.`;
+  }
+  if (subdomain.length > SUBDOMAIN_MAX_LENGTH) {
+    return `Use at most ${SUBDOMAIN_MAX_LENGTH} characters.`;
+  }
+  if (!SUBDOMAIN_PATTERN.test(subdomain)) {
+    return "Use lowercase letters, numbers and hyphens, starting and ending with a letter or number.";
+  }
+  if (subdomain.includes("--")) {
+    return "Don't use two hyphens in a row.";
+  }
+  if (RESERVED_SUBDOMAINS.has(subdomain)) {
+    return "That address is reserved. Try adding your surname or initials.";
+  }
+  return null;
+}
+
+// server/storage.ts
 function generateUUID() {
   return crypto2.randomUUID();
 }
@@ -91986,6 +92084,7 @@ var DatabaseStorage = class {
       lastName: users.lastName,
       profileImageUrl: users.profileImageUrl,
       isActive: users.isActive,
+      emailVerifiedAt: users.emailVerifiedAt,
       createdAt: users.createdAt,
       updatedAt: users.updatedAt
     }).from(users).where(eq(users.tenantId, tenantId)).orderBy(desc(users.createdAt));
@@ -92358,10 +92457,27 @@ var DatabaseStorage = class {
     }).where(eq(users.id, user.id)).returning();
     return updated;
   }
+  async isSubdomainAvailable(subdomain) {
+    if (validateSubdomain(subdomain)) return false;
+    return !await this.getDomainByHostname(`${subdomain}.scholar.name`);
+  }
+  // Picks the researcher's chosen address when it's free, otherwise the
+  // cleanest free version of their name (jane-smith, jane-smith-2, ...), and
+  // only falls back to a random suffix when nothing readable is left.
+  async pickSubdomain(firstName, lastName, requested) {
+    if (requested && await this.isSubdomainAvailable(requested)) return requested;
+    const base = slugifyForSubdomain(`${firstName} ${lastName}`).slice(0, 34).replace(/-+$/g, "");
+    if (base && !validateSubdomain(base)) {
+      if (await this.isSubdomainAvailable(base)) return base;
+      for (let n = 2; n <= 9; n++) {
+        const candidate = `${base}-${n}`;
+        if (await this.isSubdomainAvailable(candidate)) return candidate;
+      }
+    }
+    return `${base && base.length >= 3 ? base : "scholar"}-${crypto2.randomBytes(3).toString("hex")}`;
+  }
   async createTrialTenant(userId, firstName, lastName, email, options) {
-    const base = `${firstName.toLowerCase().replace(/[^a-z0-9]/g, "")}${lastName ? `-${lastName.toLowerCase().replace(/[^a-z0-9]/g, "")}` : ""}`;
-    const uniqueSuffix = crypto2.randomBytes(3).toString("hex");
-    const subdomain = `${base || "researcher"}-${uniqueSuffix}`.substring(0, 40);
+    const subdomain = await this.pickSubdomain(firstName, lastName, options?.subdomain);
     const trialEndsAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1e3);
     const tenant = await this.createTenant({
       name: `${firstName} ${lastName}`.trim(),
@@ -92423,6 +92539,10 @@ var DatabaseStorage = class {
         trialEndsAt: null
       });
       if (metadata?.openalexId) {
+        const currentProfile = await this.getResearcherProfileByTenant(existingUser.tenantId);
+        if (currentProfile?.openalexId !== metadata.openalexId) {
+          await this.updateTenant(existingUser.tenantId, { claimApprovedAt: null });
+        }
         await this.updateTenantProfile(existingUser.tenantId, {
           openalexId: metadata.openalexId,
           currentAffiliation: metadata.affiliation,
@@ -92432,9 +92552,8 @@ var DatabaseStorage = class {
       await db.update(payments).set({ tenantId: existingUser.tenantId }).where(eq(payments.id, paymentId));
       return updatedTenant;
     }
-    const firstWord = payment.customerName.split(" ")[0].toLowerCase().replace(/[^a-z0-9]/g, "");
-    const uniqueSuffix = crypto2.randomBytes(3).toString("hex");
-    const subdomain = `${firstWord}-${uniqueSuffix}`.substring(0, 40);
+    const [payerFirst, ...payerRest] = payment.customerName.trim().split(/\s+/);
+    const subdomain = await this.pickSubdomain(payerFirst || "", payerRest.join(" "));
     const subscriptionEnd = /* @__PURE__ */ new Date();
     if (payment.billingPeriod === "yearly") {
       subscriptionEnd.setFullYear(subscriptionEnd.getFullYear() + 1);
@@ -92836,6 +92955,9 @@ var MemoryStorage = class {
   }
   async createTrialTenant(_userId, _firstName, _lastName, _email) {
     return {};
+  }
+  async isSubdomainAvailable(_subdomain) {
+    return true;
   }
 };
 var storage = process.env.DATABASE_URL ? new DatabaseStorage() : new MemoryStorage();
@@ -108250,6 +108372,75 @@ async function sendPasswordResetEmail(email, firstName, resetToken) {
     })
   );
 }
+async function sendNewClaimAdminEmail(claimantEmail, claimantName, openalexId) {
+  const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER;
+  if (!adminEmail) return;
+  const baseUrl = process.env.BASE_URL || "https://scholar.name";
+  const openalexLine = openalexId ? `https://openalex.org/authors/${openalexId}` : "(no OpenAlex ID yet)";
+  await sendEmail(
+    adminEmail,
+    `New profile claim to review: ${claimantName}`,
+    [
+      `${claimantName} <${claimantEmail}> signed up and claimed:`,
+      openalexLine,
+      "",
+      "Their public site stays offline until you approve the claim:",
+      `${baseUrl}/admin/customers`
+    ].join("\n"),
+    renderEmailHtml({
+      preheader: `${claimantName} claimed a researcher profile.`,
+      heading: "New profile claim to review",
+      bodyHtml: `
+        <p style="margin:0 0 14px;"><strong>${escapeEmailHtml(claimantName)}</strong> (${escapeEmailHtml(claimantEmail)}) signed up and claimed ${openalexId ? `<a href="https://openalex.org/authors/${encodeURIComponent(openalexId)}">OpenAlex author ${escapeEmailHtml(openalexId)}</a>` : "no OpenAlex profile yet"}.</p>
+        <p style="margin:0;">Their public site stays offline until you approve the claim. Check that the email or affiliation plausibly belongs to that researcher before approving.</p>
+      `,
+      ctaLabel: "Review claims",
+      ctaUrl: `${baseUrl}/admin/customers`
+    })
+  );
+}
+async function sendClaimApprovedEmail(email, firstName, siteUrl) {
+  const baseUrl = process.env.BASE_URL || "https://scholar.name";
+  await sendEmail(
+    email,
+    "Your Scholar.name portfolio is live",
+    [
+      `Hi ${firstName},`,
+      "",
+      "We've confirmed your profile claim, so your portfolio is now public.",
+      siteUrl ? `View it at: ${siteUrl}` : `Manage it at: ${baseUrl}/dashboard`,
+      "",
+      "The Scholar.name team"
+    ].join("\n"),
+    renderEmailHtml({
+      preheader: "Your Scholar.name portfolio is now public.",
+      heading: "Your portfolio is live",
+      bodyHtml: `<p style="margin:0;">Hi ${escapeEmailHtml(firstName)}, we've confirmed your profile claim, so your portfolio is now public.</p>`,
+      ctaLabel: siteUrl ? "View my portfolio" : "Open my dashboard",
+      ctaUrl: siteUrl || `${baseUrl}/dashboard`
+    })
+  );
+}
+async function sendAdminAlertEmail(subject, lines) {
+  const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER;
+  if (!adminEmail) return;
+  const baseUrl = process.env.BASE_URL || "https://scholar.name";
+  await sendEmail(
+    adminEmail,
+    subject,
+    [...lines, "", `Admin: ${baseUrl}/admin/sync`].join("\n"),
+    renderEmailHtml({
+      preheader: subject,
+      heading: subject,
+      bodyHtml: lines.map((line2) => `<p style="margin:0 0 10px;">${escapeEmailHtml(line2)}</p>`).join(""),
+      ctaLabel: "Open sync board",
+      ctaUrl: `${baseUrl}/admin/sync`
+    })
+  );
+}
+function escapeEmailHtml(value) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
 function toSafeUser(user) {
   const { passwordHash, ...safeUser } = user;
   return safeUser;
@@ -108276,6 +108467,19 @@ async function getCurrentUser(req) {
   }
   return toSafeUser(user);
 }
+var subdomainCheckRateLimit = createIpRateLimit(60 * 1e3, 40, "Subdomain check");
+router.get("/subdomain-available", subdomainCheckRateLimit, async (req, res) => {
+  const subdomain = String(req.query.name ?? "").trim().toLowerCase();
+  const error = validateSubdomain(subdomain);
+  if (error) return res.json({ available: false, message: error });
+  try {
+    const available = await storage.isSubdomainAvailable(subdomain);
+    return res.json({ available, message: available ? null : "That address is already taken." });
+  } catch (err) {
+    console.error("[auth] Subdomain availability check failed:", err);
+    return res.status(500).json({ message: "Couldn't check that address right now." });
+  }
+});
 router.post("/register", registerRateLimit, async (req, res) => {
   try {
     const validatedData = registerUserSchema.parse(req.body);
@@ -108292,6 +108496,15 @@ router.post("/register", registerRateLimit, async (req, res) => {
     const passwordHash = await bcryptjs_default.hash(validatedData.password, 12);
     const verificationToken = crypto14.randomBytes(32).toString("hex");
     const verificationExpiry = new Date(Date.now() + 24 * 60 * 60 * 1e3);
+    if (validatedData.subdomain) {
+      const subdomainError = validateSubdomain(validatedData.subdomain);
+      if (subdomainError) {
+        return res.status(400).json({ message: `Site address: ${subdomainError}`, field: "subdomain" });
+      }
+      if (!await storage.isSubdomainAvailable(validatedData.subdomain)) {
+        return res.status(409).json({ message: "That site address is already taken. Please choose another.", field: "subdomain" });
+      }
+    }
     const user = await storage.createUser({
       email: validatedData.email,
       passwordHash,
@@ -108306,11 +108519,17 @@ router.post("/register", registerRateLimit, async (req, res) => {
     );
     const tenant = await storage.createTrialTenant(user.id, validatedData.firstName, validatedData.lastName || "", validatedData.email, {
       openalexId: validatedData.openalexId,
-      affiliation: validatedData.affiliation
+      affiliation: validatedData.affiliation,
+      subdomain: validatedData.subdomain
     });
     if (validatedData.openalexId) {
       openalexService.syncResearcherData(validatedData.openalexId).then(() => storage.updateTenantProfile(tenant.id, { lastSyncedAt: /* @__PURE__ */ new Date() })).catch((err) => console.error("[auth] Failed to sync OpenAlex data after signup:", err));
     }
+    sendNewClaimAdminEmail(
+      validatedData.email,
+      `${validatedData.firstName} ${validatedData.lastName || ""}`.trim(),
+      validatedData.openalexId
+    ).catch((err) => console.error("[auth] Failed to send new-claim admin email:", err));
     req.session.userId = user.id;
     req.session.userRole = user.role;
     req.session.isAuthenticated = true;
@@ -108686,6 +108905,31 @@ router2.post("/users", isAuthenticated, isAdmin, async (req, res) => {
     }
     console.error("Create user error:", error);
     return res.status(500).json({ message: "Failed to create user" });
+  }
+});
+router2.get("/sync/health", isAuthenticated, isAdmin, async (_req, res) => {
+  try {
+    const [lastSuccess] = await db.select({ at: sql`max(${syncLogs.completedAt})` }).from(syncLogs).where(sql`${syncLogs.status} = 'completed'`);
+    const [failures] = await db.select({ count: sql`count(*)` }).from(syncLogs).where(sql`${syncLogs.status} = 'failed' and ${syncLogs.startedAt} > now() - interval '7 days'`);
+    const [stale] = await db.select({ count: sql`count(*)` }).from(researcherProfiles).innerJoin(tenants, sql`${tenants.id} = ${researcherProfiles.tenantId}`).where(sql`${tenants.status} = 'active' and ${researcherProfiles.openalexId} is not null
+        and (${researcherProfiles.lastSyncedAt} is null or ${researcherProfiles.lastSyncedAt} < now() - interval '35 days')`);
+    const lastRunSetting = await storage.getSetting("sync_job_last_run").catch(() => void 0);
+    let lastJobRun = null;
+    try {
+      lastJobRun = lastRunSetting?.settingValue ? JSON.parse(lastRunSetting.settingValue) : null;
+    } catch {
+      lastJobRun = null;
+    }
+    return res.json({
+      jobConfigured: !!process.env.SYNC_JOB_TOKEN,
+      lastJobRun,
+      lastSuccessfulSyncAt: lastSuccess?.at ?? null,
+      failuresLast7Days: Number(failures?.count) || 0,
+      stalePortfolios: Number(stale?.count) || 0
+    });
+  } catch (error) {
+    console.error("Get sync health error:", error);
+    return res.status(500).json({ message: "Failed to get sync health" });
   }
 });
 router2.get("/stats", isAuthenticated, isAdmin, async (req, res) => {
@@ -109066,7 +109310,7 @@ var adminLoginSchema = z.object({
   email: z.string().email("Invalid email"),
   password: z.string().min(1, "Password is required")
 });
-router3.post("/login", async (req, res) => {
+router3.post("/login", loginRateLimit, async (req, res) => {
   try {
     const { email, password } = adminLoginSchema.parse(req.body);
     const user = await storage.getUserByEmail(email);
@@ -109245,7 +109489,9 @@ router3.post("/tenants", isAuthenticated, isAdmin, async (req, res) => {
       ...validatedData,
       status: "pending",
       plan: validatedData.plan,
-      syncFrequency: "monthly"
+      syncFrequency: "monthly",
+      // Admin-created customers are vetted by whoever creates them.
+      claimApprovedAt: /* @__PURE__ */ new Date()
     });
     await storage.upsertResearcherProfile({
       tenantId: tenant.id,
@@ -109465,6 +109711,144 @@ router3.post("/tenants/:id/activate", isAuthenticated, isAdmin, async (req, res)
     return res.status(500).json({ message: "Failed to activate tenant" });
   }
 });
+function prependAdminNote(existingNotes, action) {
+  const line2 = `[${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}] ${action}`;
+  return existingNotes ? `${line2}
+${existingNotes}` : line2;
+}
+router3.post("/tenants/:id/approve-claim", isAuthenticated, isAdmin, async (req, res) => {
+  try {
+    const tenant = await storage.getTenant(req.params.id);
+    if (!tenant) {
+      return res.status(404).json({ message: "Tenant not found" });
+    }
+    const usersList = await storage.getUsersByTenant(tenant.id);
+    const verifiedUser = usersList.find((u) => u.emailVerifiedAt);
+    if (!verifiedUser) {
+      return res.status(400).json({ message: "The account holder hasn't verified their email yet. Approve once they have." });
+    }
+    const updatedTenant = await storage.updateTenant(tenant.id, {
+      claimApprovedAt: /* @__PURE__ */ new Date(),
+      notes: prependAdminNote(tenant.notes, "Ownership claim approved")
+    });
+    if (!tenant.claimApprovedAt) {
+      const domainsList = await storage.getDomainsByTenant(tenant.id);
+      const primary = domainsList.find((d) => d.isPrimary) || domainsList[0];
+      sendClaimApprovedEmail(verifiedUser.email, verifiedUser.firstName || "there", primary ? `https://${primary.hostname}` : null).catch((err) => console.error("Claim-approved email failed:", err));
+    }
+    return res.json({ message: "Claim approved", tenant: updatedTenant });
+  } catch (error) {
+    console.error("Approve claim error:", error);
+    return res.status(500).json({ message: "Failed to approve claim" });
+  }
+});
+router3.post("/tenants/:id/revoke-claim", isAuthenticated, isAdmin, async (req, res) => {
+  try {
+    const tenant = await storage.getTenant(req.params.id);
+    if (!tenant) {
+      return res.status(404).json({ message: "Tenant not found" });
+    }
+    const updatedTenant = await storage.updateTenant(tenant.id, {
+      claimApprovedAt: null,
+      notes: prependAdminNote(tenant.notes, "Ownership claim approval revoked")
+    });
+    return res.json({ message: "Claim approval revoked", tenant: updatedTenant });
+  } catch (error) {
+    console.error("Revoke claim error:", error);
+    return res.status(500).json({ message: "Failed to revoke claim" });
+  }
+});
+var extendTrialSchema = z.object({ days: z.number().int().min(1).max(90) });
+router3.post("/tenants/:id/extend-trial", isAuthenticated, isAdmin, async (req, res) => {
+  try {
+    const { days } = extendTrialSchema.parse(req.body);
+    const tenant = await storage.getTenant(req.params.id);
+    if (!tenant) {
+      return res.status(404).json({ message: "Tenant not found" });
+    }
+    if (tenant.plan !== "free") {
+      return res.status(400).json({ message: "This customer is on a paid plan. Record a payment or edit the subscription end date instead." });
+    }
+    const from = tenant.trialEndsAt && tenant.trialEndsAt > /* @__PURE__ */ new Date() ? tenant.trialEndsAt : /* @__PURE__ */ new Date();
+    const trialEndsAt = new Date(from.getTime() + days * 24 * 60 * 60 * 1e3);
+    const updatedTenant = await storage.updateTenant(tenant.id, {
+      trialEndsAt,
+      notes: prependAdminNote(tenant.notes, `Trial extended by ${days} days to ${trialEndsAt.toISOString().slice(0, 10)}`)
+    });
+    return res.json({ message: `Trial now ends ${trialEndsAt.toISOString().slice(0, 10)}`, tenant: updatedTenant });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: "Choose between 1 and 90 days" });
+    }
+    console.error("Extend trial error:", error);
+    return res.status(500).json({ message: "Failed to extend trial" });
+  }
+});
+var manualPaymentSchema = z.object({
+  plan: z.enum(["starter", "professional"]),
+  billingPeriod: z.enum(["monthly", "yearly"]),
+  amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Enter an amount like 95.88"),
+  currency: z.string().trim().min(3).max(3).default("USD"),
+  method: z.enum(["bank_transfer", "cash", "card_offline", "wallet", "other"]),
+  reference: z.string().trim().max(200).optional()
+});
+router3.post("/tenants/:id/manual-payment", isAuthenticated, isAdmin, async (req, res) => {
+  try {
+    const data = manualPaymentSchema.parse(req.body);
+    const tenant = await storage.getTenant(req.params.id);
+    if (!tenant) {
+      return res.status(404).json({ message: "Tenant not found" });
+    }
+    const tenantUsers = await storage.getUsersByTenant(tenant.id);
+    const owner = tenantUsers[0];
+    const customerEmail = owner?.email || tenant.contactEmail || "unknown";
+    const customerName = owner ? `${owner.firstName || ""} ${owner.lastName || ""}`.trim() || tenant.name : tenant.name;
+    const now = /* @__PURE__ */ new Date();
+    const from = tenant.plan !== "free" && tenant.subscriptionEndDate && tenant.subscriptionEndDate > now ? new Date(tenant.subscriptionEndDate) : now;
+    const subscriptionEndDate = new Date(from);
+    if (data.billingPeriod === "yearly") {
+      subscriptionEndDate.setFullYear(subscriptionEndDate.getFullYear() + 1);
+    } else {
+      subscriptionEndDate.setMonth(subscriptionEndDate.getMonth() + 1);
+    }
+    const adminUser = await storage.getUser(req.session.userId);
+    const payment = await storage.createPayment({
+      tenantId: tenant.id,
+      orderNumber: `MANUAL-${now.toISOString().slice(0, 10).replace(/-/g, "")}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+      amount: data.amount,
+      currency: data.currency.toUpperCase(),
+      status: "completed",
+      plan: data.plan,
+      billingPeriod: data.billingPeriod,
+      customerEmail,
+      customerName,
+      metadata: { manual: true, method: data.method, reference: data.reference || null, recordedBy: adminUser?.email || null }
+    });
+    await storage.updatePaymentStatus(payment.orderNumber, "completed").catch(() => void 0);
+    const updatedTenant = await storage.updateTenant(tenant.id, {
+      plan: data.plan,
+      status: tenant.status === "pending" ? "active" : tenant.status,
+      subscriptionStartDate: from === now ? now : tenant.subscriptionStartDate,
+      subscriptionEndDate,
+      trialEndsAt: null,
+      notes: prependAdminNote(
+        tenant.notes,
+        `Manual payment ${data.amount} ${data.currency.toUpperCase()} (${data.method.replace("_", " ")}${data.reference ? `, ref ${data.reference}` : ""}) \u2014 ${data.plan} ${data.billingPeriod} until ${subscriptionEndDate.toISOString().slice(0, 10)}`
+      )
+    });
+    return res.json({
+      message: `Payment recorded. Paid until ${subscriptionEndDate.toISOString().slice(0, 10)}.`,
+      payment,
+      tenant: updatedTenant
+    });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: error.errors[0]?.message || "Invalid payment details" });
+    }
+    console.error("Manual payment error:", error);
+    return res.status(500).json({ message: "Failed to record payment" });
+  }
+});
 var statusTransitionSchema = z.object({
   status: z.enum(TENANT_STATUSES),
   reason: z.string().optional()
@@ -109578,6 +109962,14 @@ function getTenantAccessState(tenant, now = /* @__PURE__ */ new Date()) {
 function tenantHasServiceAccess(tenant, now = /* @__PURE__ */ new Date()) {
   return getTenantAccessState(tenant, now) === "active";
 }
+function getPublicAccessState(tenant, now = /* @__PURE__ */ new Date()) {
+  const state = getTenantAccessState(tenant, now);
+  if (state === "active" && !tenant.claimApprovedAt) return "pending_review";
+  return state;
+}
+function tenantIsPubliclyVisible(tenant, now = /* @__PURE__ */ new Date()) {
+  return getPublicAccessState(tenant, now) === "active";
+}
 function getTenantAccessMessage(state) {
   switch (state) {
     case "trial_expired":
@@ -109590,6 +109982,8 @@ function getTenantAccessMessage(state) {
       return "This portfolio is cancelled.";
     case "pending":
       return "This portfolio is pending activation.";
+    case "pending_review":
+      return "This portfolio is awaiting ownership review and isn't public yet.";
     case "active":
     default:
       return "This portfolio is active.";
@@ -109704,7 +110098,8 @@ router4.get("/my-tenant", isAuthenticated, async (req, res) => {
         ...tenant,
         accessState,
         accessMessage: getTenantAccessMessage(accessState),
-        hasServiceAccess: tenantHasServiceAccess(tenant)
+        hasServiceAccess: tenantHasServiceAccess(tenant),
+        claimApproved: !!tenant.claimApprovedAt
       }
     });
   } catch (error) {
@@ -109768,11 +110163,59 @@ router4.patch("/profile", isAuthenticated, async (req, res) => {
         errors: validation.error.errors
       });
     }
-    const profile = await storage.updateTenantProfile(user.tenantId, validation.data);
-    res.json({ profile });
+    const updates = validation.data;
+    const existingProfile = await storage.getResearcherProfileByTenant(user.tenantId);
+    const openalexIdChanged = updates.openalexId !== void 0 && (updates.openalexId || null) !== (existingProfile?.openalexId || null);
+    if (openalexIdChanged && updates.openalexId) {
+      const claimedElsewhere = await storage.getResearcherProfileByOpenalexId(updates.openalexId);
+      if (claimedElsewhere && claimedElsewhere.tenantId && claimedElsewhere.tenantId !== user.tenantId) {
+        return res.status(409).json({ message: "This researcher profile is already claimed by another account." });
+      }
+    }
+    const profile = await storage.updateTenantProfile(user.tenantId, updates);
+    if (openalexIdChanged) {
+      await storage.updateTenant(user.tenantId, { claimApprovedAt: null });
+    }
+    res.json({ profile, claimReviewRequired: openalexIdChanged });
   } catch (error) {
     console.error("Error updating profile:", error);
     res.status(500).json({ message: "Failed to update profile" });
+  }
+});
+router4.patch("/subdomain", isAuthenticated, async (req, res) => {
+  try {
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) {
+      return res.status(404).json({ message: "No portfolio found for this account" });
+    }
+    const subdomain = String(req.body?.subdomain ?? "").trim().toLowerCase();
+    const error = validateSubdomain(subdomain);
+    if (error) {
+      return res.status(400).json({ message: error });
+    }
+    const hostname = `${subdomain}.scholar.name`;
+    const domainsList = await storage.getDomainsByTenant(user.tenantId);
+    const current = domainsList.find((d) => d.isSubdomain && d.hostname.endsWith(".scholar.name"));
+    if (current?.hostname === hostname) {
+      return res.json({ hostname });
+    }
+    if (!await storage.isSubdomainAvailable(subdomain)) {
+      return res.status(409).json({ message: "That address is already taken." });
+    }
+    if (current) {
+      await storage.updateDomain(current.id, { hostname });
+    } else {
+      await storage.createDomain({
+        tenantId: user.tenantId,
+        hostname,
+        isPrimary: !domainsList.some((d) => d.isPrimary),
+        isSubdomain: true
+      });
+    }
+    return res.json({ hostname, previousHostname: current?.hostname ?? null });
+  } catch (error) {
+    console.error("Error changing subdomain:", error);
+    return res.status(500).json({ message: "Failed to change your site address" });
   }
 });
 router4.post("/sync", isAuthenticated, async (req, res) => {
@@ -110292,6 +110735,100 @@ router4.get("/sync-logs", isAuthenticated, async (req, res) => {
   } catch (error) {
     console.error("Error getting sync logs:", error);
     res.status(500).json({ message: "Failed to get sync logs" });
+  }
+});
+router4.get("/export", isAuthenticated, async (req, res) => {
+  try {
+    const user = await storage.getUser(req.session.userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    const { passwordHash: _passwordHash, emailVerificationToken: _token, ...account } = user;
+    const tenant = user.tenantId ? await storage.getTenant(user.tenantId) : void 0;
+    const profile = user.tenantId ? await storage.getResearcherProfileByTenant(user.tenantId) : void 0;
+    const [domainsList, sections, pubs, payments2] = await Promise.all([
+      user.tenantId ? storage.getDomainsByTenant(user.tenantId) : Promise.resolve([]),
+      profile ? storage.getProfileSections(profile.id) : Promise.resolve([]),
+      profile?.openalexId ? storage.getPublicationsByOpenalexId(profile.openalexId) : Promise.resolve([]),
+      user.tenantId ? storage.getPaymentsByTenant(user.tenantId).catch(() => []) : Promise.resolve([])
+    ]);
+    const exportData = {
+      exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      account,
+      portfolio: tenant ? {
+        name: tenant.name,
+        plan: tenant.plan,
+        status: tenant.status,
+        trialEndsAt: tenant.trialEndsAt,
+        subscriptionEndDate: tenant.subscriptionEndDate,
+        createdAt: tenant.createdAt,
+        addresses: domainsList.map((d) => d.hostname)
+      } : null,
+      profile: profile ?? null,
+      customSections: sections,
+      publicationChoices: pubs.filter((p) => p.isFeatured || p.pdfUrl).map((p) => ({ title: p.title, doi: p.doi, featured: !!p.isFeatured, uploadedPdf: p.pdfUrl || null })),
+      payments: payments2.map((p) => ({
+        orderNumber: p.orderNumber,
+        amount: p.amount,
+        currency: p.currency,
+        status: p.status,
+        plan: p.plan,
+        createdAt: p.createdAt
+      }))
+    };
+    const filename = `scholar-name-export-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.json`;
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("Cache-Control", "no-store");
+    return res.send(JSON.stringify(exportData, null, 2));
+  } catch (error) {
+    console.error("Error exporting account data:", error);
+    return res.status(500).json({ message: "Failed to export your data" });
+  }
+});
+var deleteAccountSchema = z.object({ password: z.string().min(1, "Enter your password to confirm") });
+router4.delete("/account", isAuthenticated, async (req, res) => {
+  try {
+    const { password } = deleteAccountSchema.parse(req.body);
+    const user = await storage.getUser(req.session.userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    if (user.role === "admin") {
+      return res.status(400).json({ message: "Admin accounts can't be deleted from here." });
+    }
+    const passwordOk = user.passwordHash !== "NEEDS_RESET" && await bcryptjs_default.compare(password, user.passwordHash);
+    if (!passwordOk) {
+      return res.status(400).json({ message: "That password isn't right." });
+    }
+    if (user.tenantId) {
+      const tenantUsers = await storage.getUsersByTenant(user.tenantId);
+      const profile = await storage.getResearcherProfileByTenant(user.tenantId);
+      if (tenantUsers.length > 1) {
+        await storage.deleteUser(user.id);
+      } else {
+        const uploads = [profile?.profileImageUrl, profile?.cvUrl];
+        if (profile?.openalexId) {
+          const pubs = await storage.getPublicationsByOpenalexId(profile.openalexId).catch(() => []);
+          uploads.push(...pubs.map((p) => p.pdfUrl));
+        }
+        await storage.deleteTenant(user.tenantId);
+        await Promise.all(uploads.map((url2) => deleteLocalFileFromUrl(url2).catch(() => void 0)));
+      }
+    } else {
+      await storage.deleteUser(user.id);
+    }
+    console.log(`[account] User ${user.id} deleted their account`);
+    req.session.destroy(() => {
+      res.clearCookie("connect.sid");
+      res.json({ message: "Your account has been deleted." });
+    });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: error.errors[0]?.message || "Invalid request" });
+    }
+    console.error("Error deleting account:", error);
+    return res.status(500).json({ message: "Failed to delete your account" });
   }
 });
 var researcherRoutes_default = router4;
@@ -111440,6 +111977,11 @@ async function registerRoutes(app2) {
     }
     return { data: await request, cacheStatus: coalesced ? "COALESCED" : "MISS" };
   };
+  const isProfilePubliclyVisible = async (profile) => {
+    if (!profile?.isPublic || !profile.tenantId) return false;
+    const tenant = await storage.getTenant(profile.tenantId).catch(() => void 0);
+    return !!tenant && tenantIsPubliclyVisible(tenant);
+  };
   const sendPreviewResponse = async (req, res, openalexId, claimState, accessState) => {
     const requestId = req.get("x-request-id") || randomUUID2();
     try {
@@ -111488,7 +112030,7 @@ async function registerRoutes(app2) {
       if (pool) {
         const tenants2 = await storage.getAllTenants();
         for (const tenant of tenants2) {
-          if (!tenantHasServiceAccess(tenant)) continue;
+          if (!tenantIsPubliclyVisible(tenant)) continue;
           const profile = await storage.getResearcherProfileByTenant(tenant.id).catch(() => null);
           if (!profile?.isPublic || !profile.openalexId) continue;
           const domains2 = await storage.getDomainsByTenant(tenant.id).catch(() => []);
@@ -111514,7 +112056,8 @@ async function registerRoutes(app2) {
   app2.get("/researcher/:openalexId", async (req, res, next) => {
     try {
       const { openalexId } = req.params;
-      const profile = pool ? await storage.getResearcherProfileByOpenalexId(openalexId).catch(() => null) : null;
+      const storedProfile = pool ? await storage.getResearcherProfileByOpenalexId(openalexId).catch(() => null) : null;
+      const profile = storedProfile && await isProfilePubliclyVisible(storedProfile) ? storedProfile : null;
       const researcherData = await storage.getOpenalexData(openalexId, "researcher").catch(() => null);
       let liveResearcher = researcherData?.data;
       if (!liveResearcher) {
@@ -111556,7 +112099,10 @@ async function registerRoutes(app2) {
       }
       if (!req.tenant || req.isMarketingSite) return next();
       const profile = await storage.getResearcherProfileByTenant(req.tenant.id).catch(() => null);
-      if (!profile || !profile.openalexId || !profile.isPublic) return next();
+      if (!profile || !profile.openalexId || !profile.isPublic || !tenantIsPubliclyVisible(req.tenant)) {
+        res.set("X-Robots-Tag", "noindex");
+        return next();
+      }
       const researcherData = await storage.getOpenalexData(profile.openalexId, "researcher").catch(() => null);
       const liveResearcher = researcherData?.data;
       const displayName = titleCaseName(profile.displayName) || titleCaseName(liveResearcher?.display_name) || req.tenant.name || "Researcher";
@@ -111638,7 +112184,7 @@ async function registerRoutes(app2) {
           tenant: null
         });
       }
-      const accessState = getTenantAccessState(tenant);
+      const accessState = getPublicAccessState(tenant);
       const profile = await storage.getResearcherProfileByTenant(tenant.id);
       return res.json({
         isTenantSite: true,
@@ -111673,7 +112219,7 @@ async function registerRoutes(app2) {
       if (!tenant) {
         return res.status(404).json({ message: "No tenant found for this domain" });
       }
-      const accessState = getTenantAccessState(tenant);
+      const accessState = getPublicAccessState(tenant);
       const profile = await storage.getResearcherProfileByTenant(tenant.id);
       if (!profile || !profile.openalexId) {
         return res.status(404).json({
@@ -111682,7 +112228,7 @@ async function registerRoutes(app2) {
           tenantStatus: tenant.status
         });
       }
-      if (!tenantHasServiceAccess(tenant) || !profile.isPublic) {
+      if (!tenantIsPubliclyVisible(tenant) || !profile.isPublic) {
         return sendPreviewResponse(req, res, profile.openalexId, "inactive", accessState);
       }
       const researcherData = await storage.getOpenalexData(profile.openalexId, "researcher");
@@ -111747,8 +112293,8 @@ async function registerRoutes(app2) {
       if (!tenant) {
         return sendPreviewResponse(req, res, openalexId, "orphaned");
       }
-      const accessState = getTenantAccessState(tenant);
-      if (!profile.isPublic || !tenantHasServiceAccess(tenant)) {
+      const accessState = getPublicAccessState(tenant);
+      if (!profile.isPublic || !tenantIsPubliclyVisible(tenant)) {
         return sendPreviewResponse(req, res, openalexId, "inactive", accessState);
       }
       const [researcherData, researchTopics2, publications2, affiliations2, profileSections2] = await Promise.all([
@@ -111939,39 +112485,93 @@ async function registerRoutes(app2) {
   });
   app2.get("/api/openalex/autocomplete", async (req, res) => {
     try {
-      const query = req.query.q;
-      if (!query || query.length < 2) {
+      const rawQuery = String(req.query.q ?? "").trim();
+      if (rawQuery.length < 2) {
         return res.json({ results: [] });
       }
-      const response = await fetch2(
-        `https://api.openalex.org/autocomplete/authors?q=${encodeURIComponent(query)}`
-      );
-      if (!response.ok) {
-        throw new Error(`OpenAlex API error: ${response.status}`);
+      const withKey = (url2) => {
+        const apiKey = process.env.OPENALEX_API_KEY;
+        if (!apiKey) return url2;
+        return `${url2}${url2.includes("?") ? "&" : "?"}api_key=${encodeURIComponent(apiKey)}`;
+      };
+      const fetchJson = async (url2) => {
+        const response = await fetch2(withKey(url2), { signal: AbortSignal.timeout(15e3) });
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error(`OpenAlex API error: ${response.status}`);
+        return response.json();
+      };
+      const institutionOf = (author) => author.hint || author.last_known_institutions?.[0]?.display_name || author.affiliations?.[0]?.institution?.display_name || "";
+      const toResult = (author) => ({
+        id: String(author.id).replace("https://openalex.org/", ""),
+        display_name: author.display_name,
+        hint: institutionOf(author),
+        works_count: author.works_count || 0,
+        cited_by_count: author.cited_by_count || 0,
+        orcid: author.orcid ? String(author.orcid).replace("https://orcid.org/", "") : author.external_id?.includes("orcid.org") ? String(author.external_id).replace("https://orcid.org/", "") : null
+      });
+      const orcidMatch = rawQuery.match(/(\d{4}-\d{4}-\d{4}-\d{3}[\dXx])/);
+      const openalexMatch = rawQuery.match(/^(?:https?:\/\/openalex\.org\/)?(A\d{4,15})$/i);
+      if (orcidMatch || openalexMatch) {
+        const lookup = orcidMatch ? `https://api.openalex.org/authors/orcid:${orcidMatch[1].toUpperCase()}` : `https://api.openalex.org/authors/${openalexMatch[1].toUpperCase()}`;
+        const author = await fetchJson(lookup);
+        return res.json({ results: author?.id ? [toResult(author)] : [] });
       }
-      const data = await response.json();
-      const normalizeName = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+      const [namePart, ...institutionParts] = rawQuery.split(",");
+      const query = namePart.trim();
+      const institutionQuery = institutionParts.join(",").trim();
+      if (query.length < 2) {
+        return res.json({ results: [] });
+      }
+      const NON_NAME_CHARS = new RegExp("[^\\p{L}\\p{N}]+", "gu");
+      const normalizeName = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(NON_NAME_CHARS, " ").trim().replace(/\s+/g, " ");
+      const searchFields = "id,display_name,orcid,works_count,cited_by_count,last_known_institutions";
+      const [autocomplete, fullSearch] = await Promise.all([
+        fetchJson(`https://api.openalex.org/autocomplete/authors?q=${encodeURIComponent(query)}`),
+        fetchJson(`https://api.openalex.org/authors?search=${encodeURIComponent(query)}&per-page=40&select=${searchFields}`).catch((error) => {
+          console.warn("[Search] OpenAlex full author search failed:", error);
+          return null;
+        })
+      ]);
       const normalizedQuery = normalizeName(query);
       const queryTokens = normalizedQuery.split(" ").filter(Boolean);
-      const results = data.results.map((author, relevanceIndex) => {
+      const normalizedInstitution = normalizeName(institutionQuery);
+      const seen = /* @__PURE__ */ new Map();
+      const candidates = [
+        ...autocomplete?.results ?? [],
+        ...fullSearch?.results ?? []
+      ];
+      candidates.forEach((author) => {
+        const id = String(author.id);
+        const existing = seen.get(id);
+        if (existing) {
+          existing.affiliations = existing.affiliations ?? author.affiliations;
+          existing.last_known_institutions = existing.last_known_institutions ?? author.last_known_institutions;
+          existing.orcid = existing.orcid ?? author.orcid;
+          return;
+        }
+        seen.set(id, { ...author, relevanceIndex: seen.size });
+      });
+      const allInstitutions = (author) => normalizeName([
+        author.hint,
+        ...(author.last_known_institutions ?? []).map((i2) => i2?.display_name),
+        ...(author.affiliations ?? []).map((a) => a?.institution?.display_name)
+      ].filter(Boolean).join(" "));
+      const results = Array.from(seen.values()).filter((author) => !normalizedInstitution || normalizedInstitution.split(" ").every((token) => allInstitutions(author).includes(token))).map((author) => {
         const normalizedName = normalizeName(author.display_name || "");
         const nameTokens = new Set(normalizedName.split(" ").filter(Boolean));
         const isExact = normalizedName === normalizedQuery;
         const containsAllTokens = queryTokens.length > 0 && queryTokens.every((token) => nameTokens.has(token));
         return {
-          id: author.id.replace("https://openalex.org/", ""),
-          display_name: author.display_name,
-          hint: author.hint || author.last_known_institutions?.[0]?.display_name || "",
-          works_count: author.works_count || 0,
-          cited_by_count: author.cited_by_count || 0,
-          rank: isExact ? 0 : containsAllTokens ? 1 : 2,
-          relevanceIndex
+          author,
+          rank: isExact ? 0 : containsAllTokens ? 1 : 2
         };
       }).sort((a, b) => {
         if (a.rank !== b.rank) return a.rank - b.rank;
-        if (a.rank === 0 && a.works_count !== b.works_count) return b.works_count - a.works_count;
-        return a.relevanceIndex - b.relevanceIndex;
-      }).map(({ rank: _rank, relevanceIndex: _relevanceIndex, ...author }) => author);
+        if (a.rank <= 1 && a.author.works_count !== b.author.works_count) {
+          return (b.author.works_count || 0) - (a.author.works_count || 0);
+        }
+        return a.author.relevanceIndex - b.author.relevanceIndex;
+      }).slice(0, 30).map(({ author }) => toResult(author));
       res.json({ results });
     } catch (error) {
       console.error("Error searching OpenAlex authors:", error);
@@ -112015,14 +112615,27 @@ async function registerRoutes(app2) {
     if (!hasValidJobToken(req)) {
       return res.status(401).json({ message: "Invalid job token" });
     }
+    const recordRun = (result) => storage.upsertSetting("sync_job_last_run", JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), ...result })).catch((err) => console.error("[SyncJob] Failed to record run:", err));
     try {
       const stats = await runScheduledSync();
       if (stats.alreadyRunning) {
         return res.status(409).json({ message: "Synchronization already running", ...stats });
       }
+      await recordRun({ ok: stats.errors === 0, ...stats });
+      if (stats.errors > 0) {
+        sendAdminAlertEmail(`OpenAlex sync: ${stats.errors} portfolio${stats.errors === 1 ? "" : "s"} failed to update`, [
+          `Today's scheduled sync updated ${stats.synced} portfolio(s) and failed on ${stats.errors}.`,
+          "Open the sync board to see which ones and retry them."
+        ]).catch((err) => console.error("[SyncJob] Failed to send alert email:", err));
+      }
       return res.json({ message: "Scheduled synchronization completed", ...stats });
     } catch (error) {
       console.error("[SyncJob] Scheduled synchronization failed:", error);
+      await recordRun({ ok: false, error: error instanceof Error ? error.message : "Unknown error" });
+      sendAdminAlertEmail("OpenAlex sync failed to run", [
+        "Today's scheduled sync stopped with an error before finishing.",
+        error instanceof Error ? `Error: ${error.message}` : "Unknown error."
+      ]).catch((err) => console.error("[SyncJob] Failed to send alert email:", err));
       return res.status(500).json({ message: "Scheduled synchronization failed" });
     }
   });
@@ -112256,7 +112869,7 @@ async function registerRoutes(app2) {
       }
       const profile = await storage.getResearcherProfileByOpenalexId(openalexId);
       const tenant = req.tenant;
-      const isAuthorized = profile && (profile.isPublic || tenant && profile.tenantId === tenant.id);
+      const isAuthorized = profile && (await isProfilePubliclyVisible(profile) || tenant && profile.tenantId === tenant.id);
       if (profile && !isAuthorized) {
         return res.status(404).json({ message: "Researcher not found or not public" });
       }
@@ -112331,7 +112944,7 @@ async function registerRoutes(app2) {
     try {
       const { openalexId } = req.params;
       const profile = await storage.getResearcherProfileByOpenalexId(openalexId);
-      if (!profile || !profile.isPublic) {
+      if (!profile || !await isProfilePubliclyVisible(profile)) {
         return res.status(404).json({ message: "Researcher not found or not public" });
       }
       const researcherData = await storage.getOpenalexData(openalexId, "researcher");
@@ -112689,6 +113302,7 @@ async function registerRoutes(app2) {
       }
       const issueTypeLabels = {
         "wrong_person": "Wrong person / Not me",
+        "impersonation": "IMPERSONATION: site not run by this researcher",
         "wrong_publications": "Wrong publications listed",
         "missing_publications": "Missing publications",
         "wrong_affiliation": "Wrong affiliation",
@@ -113108,6 +113722,8 @@ async function runMigrations() {
     await run("tenants.created_at", `ALTER TABLE "tenants" ADD COLUMN IF NOT EXISTS "created_at" timestamp DEFAULT now();`);
     await run("tenants.updated_at", `ALTER TABLE "tenants" ADD COLUMN IF NOT EXISTS "updated_at" timestamp DEFAULT now();`);
     await run("tenants.id_default", `ALTER TABLE "tenants" ALTER COLUMN "id" SET DEFAULT gen_random_uuid();`);
+    await run("tenants.claim_approved_at", `ALTER TABLE "tenants" ADD COLUMN IF NOT EXISTS "claim_approved_at" timestamp DEFAULT now();`);
+    await run("tenants.claim_approved_at_default", `ALTER TABLE "tenants" ALTER COLUMN "claim_approved_at" DROP DEFAULT;`);
     await run("tenants.monthly_sync_frequency", `UPDATE "tenants" SET "sync_frequency" = 'monthly' WHERE "sync_frequency" IS DISTINCT FROM 'monthly';`);
     await run("researcher_profiles.openalex_id", `ALTER TABLE "researcher_profiles" ADD COLUMN IF NOT EXISTS "openalex_id" varchar;`);
     await run("researcher_profiles.display_name", `ALTER TABLE "researcher_profiles" ADD COLUMN IF NOT EXISTS "display_name" text;`);
