@@ -45,7 +45,7 @@ function createIpRateLimit(windowMs: number, maxRequests: number, label: string)
   };
 }
 
-const loginRateLimit = createIpRateLimit(15 * 60 * 1000, 15, "Login");
+export const loginRateLimit = createIpRateLimit(15 * 60 * 1000, 15, "Login");
 const registerRateLimit = createIpRateLimit(15 * 60 * 1000, 8, "Registration");
 
 // ─── Email helper ───────────────────────────────────────────────────────────
@@ -138,6 +138,61 @@ async function sendPasswordResetEmail(email: string, firstName: string, resetTok
   );
 }
 
+export async function sendNewClaimAdminEmail(claimantEmail: string, claimantName: string, openalexId: string | undefined): Promise<void> {
+  const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER;
+  if (!adminEmail) return;
+  const baseUrl = process.env.BASE_URL || "https://scholar.name";
+  const openalexLine = openalexId ? `https://openalex.org/authors/${openalexId}` : "(no OpenAlex ID yet)";
+  await sendEmail(
+    adminEmail,
+    `New profile claim to review: ${claimantName}`,
+    [
+      `${claimantName} <${claimantEmail}> signed up and claimed:`,
+      openalexLine,
+      "",
+      "Their public site stays offline until you approve the claim:",
+      `${baseUrl}/admin/customers`,
+    ].join("\n"),
+    renderEmailHtml({
+      preheader: `${claimantName} claimed a researcher profile.`,
+      heading: "New profile claim to review",
+      bodyHtml: `
+        <p style="margin:0 0 14px;"><strong>${escapeEmailHtml(claimantName)}</strong> (${escapeEmailHtml(claimantEmail)}) signed up and claimed ${openalexId ? `<a href="https://openalex.org/authors/${encodeURIComponent(openalexId)}">OpenAlex author ${escapeEmailHtml(openalexId)}</a>` : "no OpenAlex profile yet"}.</p>
+        <p style="margin:0;">Their public site stays offline until you approve the claim. Check that the email or affiliation plausibly belongs to that researcher before approving.</p>
+      `,
+      ctaLabel: "Review claims",
+      ctaUrl: `${baseUrl}/admin/customers`,
+    }),
+  );
+}
+
+export async function sendClaimApprovedEmail(email: string, firstName: string, siteUrl: string | null): Promise<void> {
+  const baseUrl = process.env.BASE_URL || "https://scholar.name";
+  await sendEmail(
+    email,
+    "Your Scholar.name portfolio is live",
+    [
+      `Hi ${firstName},`,
+      "",
+      "We've confirmed your profile claim, so your portfolio is now public.",
+      siteUrl ? `View it at: ${siteUrl}` : `Manage it at: ${baseUrl}/dashboard`,
+      "",
+      "The Scholar.name team",
+    ].join("\n"),
+    renderEmailHtml({
+      preheader: "Your Scholar.name portfolio is now public.",
+      heading: "Your portfolio is live",
+      bodyHtml: `<p style="margin:0;">Hi ${escapeEmailHtml(firstName)}, we've confirmed your profile claim, so your portfolio is now public.</p>`,
+      ctaLabel: siteUrl ? "View my portfolio" : "Open my dashboard",
+      ctaUrl: siteUrl || `${baseUrl}/dashboard`,
+    }),
+  );
+}
+
+function escapeEmailHtml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
 declare module "express-session" {
   interface SessionData {
     userId?: string;
@@ -222,6 +277,12 @@ router.post("/register", registerRateLimit, async (req: Request, res: Response) 
         .then(() => storage.updateTenantProfile(tenant.id, { lastSyncedAt: new Date() }))
         .catch((err) => console.error("[auth] Failed to sync OpenAlex data after signup:", err));
     }
+
+    sendNewClaimAdminEmail(
+      validatedData.email,
+      `${validatedData.firstName} ${validatedData.lastName || ""}`.trim(),
+      validatedData.openalexId,
+    ).catch((err) => console.error("[auth] Failed to send new-claim admin email:", err));
 
     // Set session data directly (session.regenerate can cause issues with some session stores)
     req.session.userId = user.id;
