@@ -67,3 +67,20 @@ jobs:
             chmod 755 /home/bannwebs/scholarsite/uploads
             touch /home/bannwebs/scholarsite/tmp/restart.txt
             echo "✅ Deployment successful!"
+
+      - name: Check the live site is healthy
+        run: |
+          # The app runs its schema migrations on boot. If one fails (for
+          # example an ALTER on a table the app role does not own), the site
+          # serves errors while the deploy itself looks green. Fail loudly.
+          sleep 20
+          for i in $(seq 1 12); do
+            body=$(curl -s -m 20 https://scholar.name/api/health || true)
+            echo "$body"
+            if echo "$body" | grep -q '"schemaReady":true'; then
+              echo "Healthy"; exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::scholar.name/api/health is not healthy after deploy. Missing columns usually mean a migration could not run; see the body above."
+          exit 1

@@ -4,7 +4,7 @@ const REQUIRED_COLUMNS: Record<string, string[]> = {
   tenants: [
     "id", "name", "plan", "status", "subscription_start_date", "subscription_end_date", "last_sync_at",
     "sync_frequency", "primary_color", "accent_color", "logo_url", "selected_theme_id", "trial_ends_at",
-    "contact_email", "notes", "created_at", "updated_at",
+    "contact_email", "notes", "created_at", "updated_at", "claim_approved_at",
   ],
   users: [
     "id", "tenant_id", "email", "password_hash", "role", "first_name", "last_name", "profile_image_url",
@@ -14,7 +14,7 @@ const REQUIRED_COLUMNS: Record<string, string[]> = {
     "id", "tenant_id", "openalex_id", "display_name", "title", "bio", "profile_image_url", "cv_url",
     "current_affiliation", "current_position", "current_affiliation_url", "current_affiliation_start_date", "email",
     "orcid_url", "google_scholar_url", "research_gate_url", "linkedin_url", "website_url", "twitter_url",
-    "selected_theme_id", "is_public", "last_synced_at", "created_at", "updated_at",
+    "selected_theme_id", "is_public", "last_synced_at", "created_at", "updated_at", "linked_openalex_ids",
   ],
   domains: [
     "id", "tenant_id", "hostname", "is_primary", "is_subdomain", "ssl_status", "verified_at", "created_at",
@@ -29,7 +29,16 @@ const REQUIRED_COLUMNS: Record<string, string[]> = {
     "id", "openalex_id", "institution_id", "institution_name", "institution_type", "country_code", "years", "start_year", "end_year",
   ],
   profile_sections: ["id", "profile_id", "title", "content", "section_type", "sort_order", "is_visible", "created_at", "updated_at"],
+  manual_publications: [
+    "id", "profile_id", "title", "author_names", "journal", "publication_year", "doi", "url", "publication_type", "created_at",
+  ],
 };
+
+// Every column Drizzle selects must be listed above: a select() names all of
+// the schema's columns, so one missing column fails every query on that
+// table. That is how the PR #10 columns (added by ALTERs the app role was not
+// allowed to run on owner-created tables) took every customer site down while
+// this check still reported "ok".
 
 // Tables whose upsert logic relies on Drizzle's onConflictDoUpdate — Postgres
 // requires an actual unique constraint/index on these columns for that to work.

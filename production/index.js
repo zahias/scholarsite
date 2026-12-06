@@ -111544,7 +111544,8 @@ var REQUIRED_COLUMNS = {
     "contact_email",
     "notes",
     "created_at",
-    "updated_at"
+    "updated_at",
+    "claim_approved_at"
   ],
   users: [
     "id",
@@ -111586,7 +111587,8 @@ var REQUIRED_COLUMNS = {
     "is_public",
     "last_synced_at",
     "created_at",
-    "updated_at"
+    "updated_at",
+    "linked_openalex_ids"
   ],
   domains: [
     "id",
@@ -111628,7 +111630,19 @@ var REQUIRED_COLUMNS = {
     "start_year",
     "end_year"
   ],
-  profile_sections: ["id", "profile_id", "title", "content", "section_type", "sort_order", "is_visible", "created_at", "updated_at"]
+  profile_sections: ["id", "profile_id", "title", "content", "section_type", "sort_order", "is_visible", "created_at", "updated_at"],
+  manual_publications: [
+    "id",
+    "profile_id",
+    "title",
+    "author_names",
+    "journal",
+    "publication_year",
+    "doi",
+    "url",
+    "publication_type",
+    "created_at"
+  ]
 };
 var REQUIRED_UNIQUE_CONSTRAINTS = {
   publications: ["openalex_id", "work_id"],
@@ -112963,7 +112977,10 @@ async function registerRoutes(app2) {
         timestamp: (/* @__PURE__ */ new Date()).toISOString(),
         database: {
           connected: database.connected,
-          schemaReady: database.schemaReady
+          schemaReady: database.schemaReady,
+          // Names only, so a failed deploy can be diagnosed without server logs.
+          missingColumns: database.missingColumns,
+          missingPrivileges: database.missingPrivileges
         }
       });
     }
