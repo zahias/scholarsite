@@ -33,7 +33,7 @@ export default function PricingPage() {
               Simple, transparent pricing
             </h1>
             <p className="public-copy">
-              Choose a plan and your portfolio goes live in minutes.
+              Set up your portfolio in minutes. Start with a free 14-day trial.
             </p>
           </div>
         </section>
@@ -72,7 +72,7 @@ export default function PricingPage() {
                   Free &mdash; no credit card
                 </div>
                 <div className="font-serif text-xl font-medium text-midnight mb-1">14-day free trial</div>
-                <p className="text-[13.5px] text-[#75777E] m-0">Full access to all features. Your portfolio goes live immediately. Choose a paid plan when you&rsquo;re ready.</p>
+                <p className="text-[13.5px] text-[#75777E] m-0">Full access to all features. Your portfolio goes public as soon as we&rsquo;ve confirmed it&rsquo;s you. Choose a paid plan when you&rsquo;re ready.</p>
               </div>
               <button
                 className="btn-navy border-none px-[22px] py-2.5 text-sm cursor-pointer shrink-0"

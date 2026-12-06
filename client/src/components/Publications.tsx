@@ -274,6 +274,14 @@ export default function Publications({ openalexId, inline = false }: Publication
         </div>
       )}
 
+      {/* The header count is OpenAlex's total; the list is capped for very
+          prolific authors, so say so instead of letting the numbers disagree. */}
+      {publications.length > 0 && (researcherData?.researcher?.works_count || 0) > publications.length && (
+        <p className="text-sm text-muted-foreground mb-3" data-testid="text-publications-capped">
+          Showing the {publications.length.toLocaleString()} most-cited of {Number(researcherData?.researcher?.works_count).toLocaleString()} works indexed in OpenAlex.
+        </p>
+      )}
+
       {/* Search and Filter Controls */}
       {publications.length > 0 && (
         <Card className="mb-4 md:mb-8">
@@ -406,7 +414,7 @@ export default function Publications({ openalexId, inline = false }: Publication
         <EmptyState
           icon={FileText}
           title="No Publications"
-          description="No publications available. Please sync your data in the admin panel."
+          description="OpenAlex hasn't linked any publications to this author record yet. They'll appear here automatically once it does."
         />
       ) : filteredAndSortedPublications.length === 0 ? (
         <EmptyState

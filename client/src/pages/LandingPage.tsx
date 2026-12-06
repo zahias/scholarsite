@@ -108,6 +108,10 @@ const citationBars = [
 ];
 
 // ───── Component ─────
+// Set VITE_DEMO_PROFILE_PATH at build time to a claimed, fully set-up
+// showcase portfolio; the fallback is a public OpenAlex preview.
+const DEMO_PROFILE_PATH: string = import.meta.env.VITE_DEMO_PROFILE_PATH || "/researcher/A5037710835";
+
 export default function LandingPage() {
   const [, navigate] = useLocation();
   const [searchQuery, setSearchQuery] = useState("");
@@ -240,7 +244,7 @@ export default function LandingPage() {
                   Start free 14-day trial
                 </Link>
                 <Link
-                  href="/researcher/A5037710835"
+                  href={DEMO_PROFILE_PATH}
                   className="text-white/70 hover:text-white text-[14px] transition-colors underline underline-offset-4"
                   onClick={() => window.scrollTo(0, 0)}
                 >
@@ -260,7 +264,7 @@ export default function LandingPage() {
                   <input
                     ref={inputRef}
                     type="text"
-                    placeholder="Search researchers by name…"
+                    placeholder="Search by name or ORCID iD…"
                     value={searchQuery}
                     onChange={(e) => { setSearchQuery(e.target.value); setShowResults(true); setSelectedIndex(-1); }}
                     onFocus={() => setShowResults(true)}
@@ -328,6 +332,7 @@ export default function LandingPage() {
                       <div className="p-6 text-center">
                         <Search className="h-6 w-6 mx-auto mb-2 text-gray-300" />
                         <p className="text-sm text-gray-500">No researchers found for &ldquo;{searchQuery}&rdquo;</p>
+                        <p className="text-xs text-gray-400 mt-1">Try your ORCID iD, or add your institution after a comma.</p>
                       </div>
                     )}
                   </div>

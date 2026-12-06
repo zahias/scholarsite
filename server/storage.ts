@@ -53,6 +53,7 @@ import {
 import { db } from "./db";
 import { eq, desc, and, ne, inArray, asc, sql, gte, lte, count, countDistinct } from "drizzle-orm";
 import crypto from "crypto";
+import { slugifyForSubdomain, validateSubdomain } from "@shared/subdomain";
 
 function generateUUID(): string {
   return crypto.randomUUID();
@@ -96,6 +97,8 @@ export interface IStorage {
   // Researcher profile operations
   getResearcherProfileByTenant(tenantId: string): Promise<ResearcherProfile | undefined>;
   getResearcherProfileByOpenalexId(openalexId: string): Promise<ResearcherProfile | undefined>;
+  getProfileLinkingOpenalexId(openalexId: string): Promise<ResearcherProfile | undefined>;
+  prunePublications(openalexId: string, keepWorkIds: string[]): Promise<number>;
   getAllPublicResearcherProfiles(): Promise<ResearcherProfile[]>;
   upsertResearcherProfile(profile: InsertResearcherProfile): Promise<ResearcherProfile>;
   updateResearcherProfile(id: string, updates: Partial<ResearcherProfile>): Promise<ResearcherProfile>;
@@ -201,7 +204,9 @@ export interface IStorage {
   createTrialTenant(userId: string, firstName: string, lastName: string, email: string, options?: {
     openalexId?: string;
     affiliation?: string;
+    subdomain?: string;
   }): Promise<Tenant>;
+  isSubdomainAvailable(subdomain: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -380,6 +385,7 @@ export class DatabaseStorage implements IStorage {
         lastName: users.lastName,
         profileImageUrl: users.profileImageUrl,
         isActive: users.isActive,
+        emailVerifiedAt: users.emailVerifiedAt,
         createdAt: users.createdAt,
         updatedAt: users.updatedAt,
       })
@@ -485,6 +491,24 @@ export class DatabaseStorage implements IStorage {
       .from(researcherProfiles)
       .where(eq(researcherProfiles.openalexId, openalexId));
     return profile;
+  }
+
+  // Finds the profile that has merged this author ID in as an extra record.
+  async getProfileLinkingOpenalexId(openalexId: string): Promise<ResearcherProfile | undefined> {
+    const [profile] = await db
+      .select()
+      .from(researcherProfiles)
+      .where(sql`${researcherProfiles.linkedOpenalexIds} @> ${JSON.stringify([openalexId])}::jsonb`);
+    return profile;
+  }
+
+  // Removes publications a sync no longer returns (e.g. after unlinking a record).
+  async prunePublications(openalexId: string, keepWorkIds: string[]): Promise<number> {
+    if (keepWorkIds.length === 0) return 0;
+    const removed = await db.delete(publications)
+      .where(and(eq(publications.openalexId, openalexId), sql`${publications.workId} NOT IN (${sql.join(keepWorkIds.map((id) => sql`${id}`), sql`, `)})`))
+      .returning({ id: publications.id });
+    return removed.length;
   }
 
   async getAllPublicResearcherProfiles(): Promise<ResearcherProfile[]> {
@@ -994,13 +1018,33 @@ export class DatabaseStorage implements IStorage {
     return updated;
   }
 
+  async isSubdomainAvailable(subdomain: string): Promise<boolean> {
+    if (validateSubdomain(subdomain)) return false;
+    return !(await this.getDomainByHostname(`${subdomain}.scholar.name`));
+  }
+
+  // Picks the researcher's chosen address when it's free, otherwise the
+  // cleanest free version of their name (jane-smith, jane-smith-2, ...), and
+  // only falls back to a random suffix when nothing readable is left.
+  private async pickSubdomain(firstName: string, lastName: string, requested?: string): Promise<string> {
+    if (requested && await this.isSubdomainAvailable(requested)) return requested;
+    const base = slugifyForSubdomain(`${firstName} ${lastName}`).slice(0, 34).replace(/-+$/g, "");
+    if (base && !validateSubdomain(base)) {
+      if (await this.isSubdomainAvailable(base)) return base;
+      for (let n = 2; n <= 9; n++) {
+        const candidate = `${base}-${n}`;
+        if (await this.isSubdomainAvailable(candidate)) return candidate;
+      }
+    }
+    return `${base && base.length >= 3 ? base : "scholar"}-${crypto.randomBytes(3).toString("hex")}`;
+  }
+
   async createTrialTenant(userId: string, firstName: string, lastName: string, email: string, options?: {
     openalexId?: string;
     affiliation?: string;
+    subdomain?: string;
   }): Promise<Tenant> {
-    const base = `${firstName.toLowerCase().replace(/[^a-z0-9]/g, "")}${lastName ? `-${lastName.toLowerCase().replace(/[^a-z0-9]/g, "")}` : ""}`;
-    const uniqueSuffix = crypto.randomBytes(3).toString("hex");
-    const subdomain = `${base || "researcher"}-${uniqueSuffix}`.substring(0, 40);
+    const subdomain = await this.pickSubdomain(firstName, lastName, options?.subdomain);
 
     const trialEndsAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
 
@@ -1081,6 +1125,11 @@ export class DatabaseStorage implements IStorage {
         trialEndsAt: null,
       });
       if (metadata?.openalexId) {
+        const currentProfile = await this.getResearcherProfileByTenant(existingUser.tenantId);
+        if (currentProfile?.openalexId !== metadata.openalexId) {
+          // A different author than the one already reviewed — needs review again.
+          await this.updateTenant(existingUser.tenantId, { claimApprovedAt: null });
+        }
         await this.updateTenantProfile(existingUser.tenantId, {
           openalexId: metadata.openalexId,
           currentAffiliation: metadata.affiliation,
@@ -1092,9 +1141,8 @@ export class DatabaseStorage implements IStorage {
     }
 
     // No existing tenant — create a fresh one from payment
-    const firstWord = payment.customerName.split(' ')[0].toLowerCase().replace(/[^a-z0-9]/g, '');
-    const uniqueSuffix = crypto.randomBytes(3).toString('hex');
-    const subdomain = `${firstWord}-${uniqueSuffix}`.substring(0, 40);
+    const [payerFirst, ...payerRest] = payment.customerName.trim().split(/\s+/);
+    const subdomain = await this.pickSubdomain(payerFirst || '', payerRest.join(' '));
 
     const subscriptionEnd = new Date();
     if (payment.billingPeriod === 'yearly') {
@@ -1279,6 +1327,14 @@ class MemoryStorage {
   // Minimal methods used by the public routes. Other methods return safe defaults.
   async getResearcherProfileByOpenalexId(_openalexId: string) {
     return undefined;
+  }
+
+  async getProfileLinkingOpenalexId(_openalexId: string) {
+    return undefined;
+  }
+
+  async prunePublications(_openalexId: string, _keepWorkIds: string[]) {
+    return 0;
   }
 
   async getResearcherProfileByTenant(_tenantId: string) {
@@ -1473,6 +1529,7 @@ class MemoryStorage {
   async setEmailVerificationToken(_userId: string, _token: string, _expiresAt: Date) { return; }
   async verifyEmailWithToken(_token: string) { return undefined; }
   async createTrialTenant(_userId: string, _firstName: string, _lastName: string, _email: string) { return {} as any; }
+  async isSubdomainAvailable(_subdomain: string) { return true; }
 }
 
 export const storage: IStorage = process.env.DATABASE_URL ? new DatabaseStorage() : new MemoryStorage();

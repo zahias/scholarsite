@@ -117,7 +117,7 @@ export default function ResearcherLogin() {
                   <FormItem>
                     <div className="flex items-center justify-between">
                       <FormLabel>Password</FormLabel>
-                      <a href="/forgot-password" className="text-xs text-slate-500 hover:underline">Forgot password?</a>
+                      <a href="https://scholar.name/forgot-password" className="text-xs text-slate-500 hover:underline">Forgot password?</a>
                     </div>
                     <FormControl>
                       <div className="relative">
@@ -148,8 +148,8 @@ export default function ResearcherLogin() {
           </Form>
           <p className="mt-6 text-center text-sm text-slate-500">
             Need an account?{" "}
-            <a href="/contact" className="font-medium text-primary-container underline decoration-secondary-container underline-offset-2">
-              Contact us
+            <a href="https://scholar.name/signup" className="font-medium text-primary-container underline decoration-secondary-container underline-offset-2">
+              Create one free
             </a>
           </p>
         </CardContent>

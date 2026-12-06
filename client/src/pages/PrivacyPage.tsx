@@ -98,10 +98,10 @@ export default function PrivacyPage() {
             <div className="flex gap-[18px] mt-6 text-[13px] text-white/60 flex-wrap">
               <span className="inline-flex items-center gap-1.5">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                Last updated April 1, 2026
+                Last updated December 6, 2026
               </span>
               <span>·</span>
-              <span>Effective April 15, 2026</span>
+              <span>Effective December 6, 2026</span>
               <span>·</span>
               <span>Governed by California law</span>
             </div>
@@ -150,7 +150,7 @@ export default function PrivacyPage() {
               <PlainEng>You give us your name and email. Your publication records come from OpenAlex — already public. We log standard server data like IP addresses.</PlainEng>
               <p className={pClass}><strong className={strongClass}>Account data</strong> — name, email address, institutional affiliation, and password (hashed) when you register.</p>
               <p className={pClass}><strong className={strongClass}>Academic data</strong> — publication records, citation counts, h-index, affiliations, and topic areas sourced from <a href="https://openalex.org" target="_blank" rel="noopener" className="text-midnight underline decoration-warm decoration-2 underline-offset-[3px]">OpenAlex</a> (CC0 public domain).</p>
-              <p className={pClass}><strong className={strongClass}>Usage data</strong> — IP address, browser type, pages visited, and timestamps via server logs and analytics cookies.</p>
+              <p className={pClass}><strong className={strongClass}>Usage data</strong> — IP address, browser type, pages visited, and timestamps in our server logs, plus anonymous view counts for each portfolio (no cookies or third-party analytics).</p>
               <Note title="OpenAlex data">Publication metadata on your profile comes from OpenAlex's public database. We surface it on your behalf; ownership and corrections go through OpenAlex directly.</Note>
             </section>
 
@@ -175,10 +175,10 @@ export default function PrivacyPage() {
                 <span className={kickerClass}>03</span>
                 Sharing
               </h2>
-              <PlainEng>We never sell your data. Your public profile is visible while your trial or paid plan is active. We use MontyPay for online payments and standard cloud providers for hosting.</PlainEng>
+              <PlainEng>We never sell your data. Your public profile is visible once we&rsquo;ve confirmed it&rsquo;s yours and while your trial or paid plan is active. We use MontyPay for online payments and standard cloud providers for hosting.</PlainEng>
               <ul className={ulClass}>
                 <li className={liClass}><strong className={strongClass}>Public profile</strong> — your researcher page is publicly accessible at your scholar.name URL.</li>
-                <li className={liClass}><strong className={strongClass}>Service providers</strong> — we share data with sub-processors (hosting, analytics, email delivery, payment via MontyPay) under data-processing agreements.</li>
+                <li className={liClass}><strong className={strongClass}>Service providers</strong> — we share data with sub-processors (hosting, email delivery, payment via MontyPay) under data-processing agreements.</li>
                 <li className={liClass}><strong className={strongClass}>Legal</strong> — we may disclose data if required by law or to protect legal rights.</li>
                 <li className={liClass}><strong className={strongClass}>Business transfer</strong> — in a merger or acquisition, data may transfer with appropriate notice to you.</li>
               </ul>
@@ -189,8 +189,8 @@ export default function PrivacyPage() {
                 <span className={kickerClass}>04</span>
                 Retention
               </h2>
-              <PlainEng>We keep your data while your account is active. Delete your account and we wipe active data within 30 days; backups purge within 90.</PlainEng>
-              <p className={pClass}>We retain your personal data for as long as your account is active. When you delete your account, your profile URL returns 404 within 24 hours and active data is removed within 30 days. Encrypted backup copies are purged within 90 days.</p>
+              <PlainEng>We keep your data while your account is active. Delete your account and we delete your data right away; backup copies purge within 90 days.</PlainEng>
+              <p className={pClass}>We retain your personal data for as long as your account is active. When you delete your account, your site stops working immediately and your account, portfolio and uploaded files are deleted from our database and servers at that moment. Encrypted backup copies are purged within 90 days.</p>
               <p className={pClass}>We may retain certain records longer if required by law or to resolve open disputes.</p>
             </section>
 
@@ -201,10 +201,10 @@ export default function PrivacyPage() {
               </h2>
               <PlainEng>You can export, correct, or delete your data from Settings at any time. GDPR and CCPA users have additional formal rights — just email us.</PlainEng>
               <ul className={ulClass}>
-                <li className={liClass}><strong className={strongClass}>Access</strong> — download all your profile and account data from Settings → Export.</li>
+                <li className={liClass}><strong className={strongClass}>Access</strong> — download your profile and account data from Settings → Your data → Download my data.</li>
                 <li className={liClass}><strong className={strongClass}>Correction</strong> — update account data in Settings. For OpenAlex record corrections, submit directly to OpenAlex.</li>
-                <li className={liClass}><strong className={strongClass}>Deletion</strong> — delete your account in Settings → Account → Delete. We honor GDPR Art. 17 and CCPA erasure requests.</li>
-                <li className={liClass}><strong className={strongClass}>Opt-out</strong> — unsubscribe from marketing emails at any time via the footer link.</li>
+                <li className={liClass}><strong className={strongClass}>Deletion</strong> — delete your account in Settings → Your data → Delete my account. We honor GDPR Art. 17 and CCPA erasure requests.</li>
+                <li className={liClass}><strong className={strongClass}>Opt-out</strong> — we only send emails about your account (verification, password resets, billing). We won&rsquo;t add you to a marketing list without asking.</li>
               </ul>
             </section>
 
@@ -213,8 +213,8 @@ export default function PrivacyPage() {
                 <span className={kickerClass}>06</span>
                 Cookies
               </h2>
-              <PlainEng>We use a session cookie to keep you logged in and an analytics cookie to understand aggregate usage. No advertising cookies.</PlainEng>
-              <p className={pClass}>We use strictly necessary cookies (session authentication) and analytics cookies (aggregate page-view data). We do not use advertising or cross-site tracking cookies. You can disable analytics cookies in Settings or through your browser without losing functionality.</p>
+              <PlainEng>We use one cookie, to keep you logged in. No analytics or advertising cookies.</PlainEng>
+              <p className={pClass}>We use a single, strictly necessary cookie for session authentication when you sign in. We do not use analytics, advertising or cross-site tracking cookies, so there is nothing to opt out of. If that changes, we will update this policy and ask for consent where the law requires it.</p>
             </section>
 
             <section id="children" ref={setRef(7)} className={sectionClass}>

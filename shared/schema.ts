@@ -49,6 +49,9 @@ export const tenants = pgTable("tenants", {
   selectedThemeId: varchar("selected_theme_id"), // Reference to themes table
   // Trial
   trialEndsAt: timestamp("trial_ends_at"),
+  // Ownership: a self-serve signup can name any OpenAlex author, so the public
+  // site stays offline until an admin approves the claim (null = not approved).
+  claimApprovedAt: timestamp("claim_approved_at"),
   // Contact
   contactEmail: varchar("contact_email"),
   notes: text("notes"), // Admin notes about this tenant
@@ -106,6 +109,9 @@ export const researcherProfiles = pgTable("researcher_profiles", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
   openalexId: varchar("openalex_id").unique(),
+  // Extra OpenAlex author records merged into this profile (OpenAlex sometimes
+  // splits one person across several IDs). Works are fetched for all of them.
+  linkedOpenalexIds: jsonb("linked_openalex_ids").$type<string[]>(),
   displayName: text("display_name"),
   title: text("title"),
   bio: text("bio"),
@@ -287,6 +293,7 @@ export const registerUserSchema = z.object({
   lastName: z.string().min(1, "Last name is required"),
   openalexId: z.string().optional(),
   affiliation: z.string().optional(),
+  subdomain: z.string().trim().toLowerCase().optional(),
 });
 
 export const loginUserSchema = z.object({
@@ -402,6 +409,7 @@ export const insertResearcherProfileSchema = createInsertSchema(researcherProfil
   id: true,
   createdAt: true,
   updatedAt: true,
+  linkedOpenalexIds: true,
 }).extend({
   openalexId: z.string().transform((val) => {
     // Ensure OpenAlex ID is properly formatted with capital A

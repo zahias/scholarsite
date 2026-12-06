@@ -100,10 +100,10 @@ export default function TermsPage() {
             <div className="flex gap-[18px] mt-6 text-[13px] text-white/60 flex-wrap">
               <span className="inline-flex items-center gap-1.5">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                Last updated April 1, 2026
+                Last updated December 6, 2026
               </span>
               <span>·</span>
-              <span>Effective April 15, 2026</span>
+              <span>Effective December 6, 2026</span>
               <span>·</span>
               <span>Governed by California law</span>
             </div>
@@ -184,7 +184,7 @@ export default function TermsPage() {
               <PlainEng>You own your bio, links, and uploads. By posting, you give us permission to display it as part of running the Service. You can export or delete everything anytime.</PlainEng>
               <p className={pClass}>You retain ownership of everything you contribute to your profile — your bio, custom sections, links, and any uploads. By posting content to the Service, you grant Scholar a worldwide, royalty-free, non-exclusive license to host, display, and distribute it solely for the purpose of operating the Service.</p>
               <p className={pClass}>Publication metadata displayed on your profile is sourced from OpenAlex and other public databases. You do not grant us any new rights in that metadata.</p>
-              <p className={pClass}>You may export or delete your content at any time from your account settings.</p>
+              <p className={pClass}>You may download or delete your content at any time from Settings → Your data.</p>
             </section>
 
             <section id="openalex" ref={setRef(4)} className={sectionClass}>
@@ -205,7 +205,7 @@ export default function TermsPage() {
               <PlainEng>The free trial lasts 14 days. Paid plans keep your public portfolio active after the trial. MontyPay handles online card payments when checkout is enabled.</PlainEng>
               <ul className={ulClass}>
                 <li className={liClass}>The free trial lasts 14 days and includes your profile, OpenAlex sync, and public URL while the trial is active.</li>
-                <li className={liClass}>Paid plans (<strong className={strongClass}>Scholar Pro</strong>, <strong className={strongClass}>Institution</strong>) unlock analytics, custom domains, multiple authors, and priority support.</li>
+                <li className={liClass}>Paid plans are <strong className={strongClass}>Starter</strong> (your scholar.name portfolio with analytics, themes and monthly sync) and <strong className={strongClass}>Pro</strong> (adds a custom domain, Research Passport download and priority support). Departments and labs can <a href="/contact" className="text-midnight underline decoration-warm">contact us</a> about institutional plans.</li>
                 <li className={liClass}>If your trial or paid period ends without an active plan, your public portfolio becomes inactive until you reactivate.</li>
                 <li className={liClass}>Online payments are processed by MontyPay when checkout is enabled. We do not store your card details.</li>
                 <li className={liClass}>We offer a <strong className={strongClass}>30-day refund</strong> on annual plans, no questions asked. Monthly plans are non-refundable but can be canceled anytime.</li>
@@ -217,8 +217,8 @@ export default function TermsPage() {
                 <span className={kickerClass}>06</span>
                 Ending this agreement.
               </h2>
-              <PlainEng>Delete your account anytime in Settings. Your profile goes 404 within 24 hours. If we close your account without cause, we'll refund unused paid plan time.</PlainEng>
-              <p className={pClass}>You may delete your account at any time from Settings → Account. Your profile URL will return 404 within 24 hours, and your personal data will be removed from our active systems within 30 days (backups purge within 90).</p>
+              <PlainEng>Delete your account anytime in Settings. Your site stops working right away. If we close your account without cause, we'll refund unused paid plan time.</PlainEng>
+              <p className={pClass}>You may delete your account at any time from Settings → Your data. Your site stops working immediately and your personal data is deleted from our active systems at the same time (backup copies purge within 90 days).</p>
               <p className={pClass}>We may suspend or terminate your account if you materially violate these Terms, though we will generally warn you first. If we close your account without cause, we'll refund any unused portion of a paid plan.</p>
             </section>
 

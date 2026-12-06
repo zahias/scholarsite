@@ -14,9 +14,10 @@ interface ReportIssueProps {
   researcherName: string;
 }
 
-type IssueType = "wrong_person" | "wrong_publications" | "wrong_affiliation" | "missing_publications" | "other";
+type IssueType = "impersonation" | "wrong_person" | "wrong_publications" | "wrong_affiliation" | "missing_publications" | "other";
 
 const issueTypes = [
+  { value: "impersonation", label: "Someone else is running this site", icon: AlertTriangle, description: "I am this researcher, or I know this site isn't theirs" },
   { value: "wrong_person", label: "This isn't me / wrong person", icon: Users, description: "Profile shows a different researcher" },
   { value: "wrong_publications", label: "Wrong publications listed", icon: FileText, description: "Papers I didn't author are included" },
   { value: "missing_publications", label: "Missing publications", icon: FileText, description: "My papers are not showing up" },
@@ -83,7 +84,7 @@ export default function ReportIssue({ openalexId, researcherName }: ReportIssueP
           className="gap-1.5"
         >
           <Flag className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Report Issue</span>
+          <span className="hidden sm:inline">Report a problem</span>
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
@@ -116,7 +117,7 @@ export default function ReportIssue({ openalexId, researcherName }: ReportIssueP
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Flag className="w-5 h-5 text-amber-600" />
-                Report a Data Issue
+                Report a problem with this profile
               </DialogTitle>
               <DialogDescription>
                 Found incorrect information on this profile? Let us know and we'll investigate. 

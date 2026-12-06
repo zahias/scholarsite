@@ -124,8 +124,9 @@ function ResearcherProfileInner() {
   const claimState = researcherData?.claimState || (isPreview ? "unclaimed" : "active");
   const previewBanner = claimState === "inactive"
     ? {
-        desktop: "This Scholar.name profile is inactive. OpenAlex data remains available.",
-        mobile: "Inactive profile — showing OpenAlex data.",
+        // Don't announce to visitors that the owner's plan lapsed.
+        desktop: "Showing this researcher's public OpenAlex record.",
+        mobile: "Public OpenAlex record.",
         action: "Owner Sign In",
         onClick: () => navigate("/dashboard/login"),
       }
@@ -134,7 +135,7 @@ function ResearcherProfileInner() {
           desktop: "This legacy profile needs owner verification. OpenAlex data remains available.",
           mobile: "Legacy profile needs verification.",
           action: "Contact Support",
-          onClick: () => navigate("/contact"),
+          onClick: () => navigate("/contact?topic=support"),
         }
       : claimState === "database_unavailable"
         ? {
@@ -151,7 +152,7 @@ function ResearcherProfileInner() {
             desktop: "Is this you? Claim this profile to make it yours — free to start.",
             mobile: "Is this you? Claim your profile.",
             action: "Claim This Profile",
-            onClick: () => navigate("/signup"),
+            onClick: () => navigate(`/signup?openalex=${encodeURIComponent(openalexId)}`),
           };
 
   // ── Main render ────────────────────────────────────────────────────────────

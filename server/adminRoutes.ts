@@ -5,7 +5,7 @@ import { isAdmin, isAuthenticated } from "./auth";
 import { z } from "zod";
 import type { UserRole } from "@shared/schema";
 import { db } from "./db";
-import { users, tenants } from "@shared/schema";
+import { users, tenants, syncLogs, researcherProfiles } from "@shared/schema";
 import { sql } from "drizzle-orm";
 
 const router = Router();
@@ -170,6 +170,35 @@ router.post("/users", isAuthenticated, isAdmin, async (req: Request, res: Respon
     }
     console.error("Create user error:", error);
     return res.status(500).json({ message: "Failed to create user" });
+  }
+});
+
+// Is the monthly OpenAlex refresh actually happening? Shown on the admin home.
+router.get("/sync/health", isAuthenticated, isAdmin, async (_req: Request, res: Response) => {
+  try {
+    const [lastSuccess] = await db.select({ at: sql<Date | null>`max(${syncLogs.completedAt})` })
+      .from(syncLogs).where(sql`${syncLogs.status} = 'completed'`);
+    const [failures] = await db.select({ count: sql<number>`count(*)` })
+      .from(syncLogs).where(sql`${syncLogs.status} = 'failed' and ${syncLogs.startedAt} > now() - interval '7 days'`);
+    const [stale] = await db.select({ count: sql<number>`count(*)` })
+      .from(researcherProfiles)
+      .innerJoin(tenants, sql`${tenants.id} = ${researcherProfiles.tenantId}`)
+      .where(sql`${tenants.status} = 'active' and ${researcherProfiles.openalexId} is not null
+        and (${researcherProfiles.lastSyncedAt} is null or ${researcherProfiles.lastSyncedAt} < now() - interval '35 days')`);
+    const lastRunSetting = await storage.getSetting("sync_job_last_run").catch(() => undefined);
+    let lastJobRun: Record<string, unknown> | null = null;
+    try { lastJobRun = lastRunSetting?.settingValue ? JSON.parse(lastRunSetting.settingValue) : null; } catch { lastJobRun = null; }
+
+    return res.json({
+      jobConfigured: !!process.env.SYNC_JOB_TOKEN,
+      lastJobRun,
+      lastSuccessfulSyncAt: lastSuccess?.at ?? null,
+      failuresLast7Days: Number(failures?.count) || 0,
+      stalePortfolios: Number(stale?.count) || 0,
+    });
+  } catch (error) {
+    console.error("Get sync health error:", error);
+    return res.status(500).json({ message: "Failed to get sync health" });
   }
 });
 

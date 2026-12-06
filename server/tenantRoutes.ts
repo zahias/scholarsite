@@ -2,7 +2,7 @@ import { Router, Request, Response } from "express";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { storage } from "./storage";
-import { isAuthenticated, isAdmin } from "./auth";
+import { isAuthenticated, isAdmin, loginRateLimit, sendClaimApprovedEmail } from "./auth";
 import { TENANT_PLANS, TENANT_STATUSES, type PlanType, type TenantStatus } from "@shared/schema";
 import { forceSyncTenant, runScheduledSync } from "./services/syncScheduler";
 import { canTransition, appendTransitionNote } from "./tenantLifecycle";
@@ -16,7 +16,7 @@ const adminLoginSchema = z.object({
 });
 
 // Admin login
-router.post("/login", async (req: Request, res: Response) => {
+router.post("/login", loginRateLimit, async (req: Request, res: Response) => {
   try {
     const { email, password } = adminLoginSchema.parse(req.body);
 
@@ -227,6 +227,8 @@ router.post("/tenants", isAuthenticated, isAdmin, async (req: Request, res: Resp
       status: "pending" as TenantStatus,
       plan: validatedData.plan as PlanType,
       syncFrequency: "monthly",
+      // Admin-created customers are vetted by whoever creates them.
+      claimApprovedAt: new Date(),
     });
 
     await storage.upsertResearcherProfile({
@@ -482,6 +484,167 @@ router.post("/tenants/:id/activate", isAuthenticated, isAdmin, async (req: Reque
   } catch (error) {
     console.error("Activate tenant error:", error);
     return res.status(500).json({ message: "Failed to activate tenant" });
+  }
+});
+
+function prependAdminNote(existingNotes: string | null, action: string): string {
+  const line = `[${new Date().toISOString().slice(0, 10)}] ${action}`;
+  return existingNotes ? `${line}\n${existingNotes}` : line;
+}
+
+// Ownership review for self-serve signups: the public site stays offline until
+// an admin confirms the account holder is the researcher they claimed.
+router.post("/tenants/:id/approve-claim", isAuthenticated, isAdmin, async (req: Request, res: Response) => {
+  try {
+    const tenant = await storage.getTenant(req.params.id);
+    if (!tenant) {
+      return res.status(404).json({ message: "Tenant not found" });
+    }
+
+    const usersList = await storage.getUsersByTenant(tenant.id);
+    const verifiedUser = usersList.find((u) => u.emailVerifiedAt);
+    if (!verifiedUser) {
+      return res.status(400).json({ message: "The account holder hasn't verified their email yet. Approve once they have." });
+    }
+
+    const updatedTenant = await storage.updateTenant(tenant.id, {
+      claimApprovedAt: new Date(),
+      notes: prependAdminNote(tenant.notes, "Ownership claim approved"),
+    });
+
+    if (!tenant.claimApprovedAt) {
+      const domainsList = await storage.getDomainsByTenant(tenant.id);
+      const primary = domainsList.find((d) => d.isPrimary) || domainsList[0];
+      sendClaimApprovedEmail(verifiedUser.email, verifiedUser.firstName || "there", primary ? `https://${primary.hostname}` : null)
+        .catch((err) => console.error("Claim-approved email failed:", err));
+    }
+
+    return res.json({ message: "Claim approved", tenant: updatedTenant });
+  } catch (error) {
+    console.error("Approve claim error:", error);
+    return res.status(500).json({ message: "Failed to approve claim" });
+  }
+});
+
+router.post("/tenants/:id/revoke-claim", isAuthenticated, isAdmin, async (req: Request, res: Response) => {
+  try {
+    const tenant = await storage.getTenant(req.params.id);
+    if (!tenant) {
+      return res.status(404).json({ message: "Tenant not found" });
+    }
+    const updatedTenant = await storage.updateTenant(tenant.id, {
+      claimApprovedAt: null,
+      notes: prependAdminNote(tenant.notes, "Ownership claim approval revoked"),
+    });
+    return res.json({ message: "Claim approval revoked", tenant: updatedTenant });
+  } catch (error) {
+    console.error("Revoke claim error:", error);
+    return res.status(500).json({ message: "Failed to revoke claim" });
+  }
+});
+
+const extendTrialSchema = z.object({ days: z.number().int().min(1).max(90) });
+
+// Give a trial researcher more time (e.g. while payments aren't live yet).
+router.post("/tenants/:id/extend-trial", isAuthenticated, isAdmin, async (req: Request, res: Response) => {
+  try {
+    const { days } = extendTrialSchema.parse(req.body);
+    const tenant = await storage.getTenant(req.params.id);
+    if (!tenant) {
+      return res.status(404).json({ message: "Tenant not found" });
+    }
+    if (tenant.plan !== "free") {
+      return res.status(400).json({ message: "This customer is on a paid plan. Record a payment or edit the subscription end date instead." });
+    }
+    const from = tenant.trialEndsAt && tenant.trialEndsAt > new Date() ? tenant.trialEndsAt : new Date();
+    const trialEndsAt = new Date(from.getTime() + days * 24 * 60 * 60 * 1000);
+    const updatedTenant = await storage.updateTenant(tenant.id, {
+      trialEndsAt,
+      notes: prependAdminNote(tenant.notes, `Trial extended by ${days} days to ${trialEndsAt.toISOString().slice(0, 10)}`),
+    });
+    return res.json({ message: `Trial now ends ${trialEndsAt.toISOString().slice(0, 10)}`, tenant: updatedTenant });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: "Choose between 1 and 90 days" });
+    }
+    console.error("Extend trial error:", error);
+    return res.status(500).json({ message: "Failed to extend trial" });
+  }
+});
+
+const manualPaymentSchema = z.object({
+  plan: z.enum(["starter", "professional"]),
+  billingPeriod: z.enum(["monthly", "yearly"]),
+  amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Enter an amount like 95.88"),
+  currency: z.string().trim().min(3).max(3).default("USD"),
+  method: z.enum(["bank_transfer", "cash", "card_offline", "wallet", "other"]),
+  reference: z.string().trim().max(200).optional(),
+});
+
+// Record a payment taken outside MontyPay (bank transfer, cash, wallet) and
+// extend the subscription the same way an online payment would.
+router.post("/tenants/:id/manual-payment", isAuthenticated, isAdmin, async (req: Request, res: Response) => {
+  try {
+    const data = manualPaymentSchema.parse(req.body);
+    const tenant = await storage.getTenant(req.params.id);
+    if (!tenant) {
+      return res.status(404).json({ message: "Tenant not found" });
+    }
+    const tenantUsers = await storage.getUsersByTenant(tenant.id);
+    const owner = tenantUsers[0];
+    const customerEmail = owner?.email || tenant.contactEmail || "unknown";
+    const customerName = owner ? `${owner.firstName || ""} ${owner.lastName || ""}`.trim() || tenant.name : tenant.name;
+
+    const now = new Date();
+    // Renewals stack on whatever paid time is left rather than resetting it.
+    const from = tenant.plan !== "free" && tenant.subscriptionEndDate && tenant.subscriptionEndDate > now
+      ? new Date(tenant.subscriptionEndDate)
+      : now;
+    const subscriptionEndDate = new Date(from);
+    if (data.billingPeriod === "yearly") {
+      subscriptionEndDate.setFullYear(subscriptionEndDate.getFullYear() + 1);
+    } else {
+      subscriptionEndDate.setMonth(subscriptionEndDate.getMonth() + 1);
+    }
+
+    const adminUser = await storage.getUser(req.session.userId!);
+    const payment = await storage.createPayment({
+      tenantId: tenant.id,
+      orderNumber: `MANUAL-${now.toISOString().slice(0, 10).replace(/-/g, "")}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+      amount: data.amount,
+      currency: data.currency.toUpperCase(),
+      status: "completed",
+      plan: data.plan,
+      billingPeriod: data.billingPeriod,
+      customerEmail,
+      customerName,
+      metadata: { manual: true, method: data.method, reference: data.reference || null, recordedBy: adminUser?.email || null },
+    } as any);
+    await storage.updatePaymentStatus(payment.orderNumber, "completed").catch(() => undefined);
+
+    const updatedTenant = await storage.updateTenant(tenant.id, {
+      plan: data.plan,
+      status: tenant.status === "pending" ? "active" : tenant.status,
+      subscriptionStartDate: from === now ? now : tenant.subscriptionStartDate,
+      subscriptionEndDate,
+      trialEndsAt: null,
+      notes: prependAdminNote(
+        tenant.notes,
+        `Manual payment ${data.amount} ${data.currency.toUpperCase()} (${data.method.replace("_", " ")}${data.reference ? `, ref ${data.reference}` : ""}) — ${data.plan} ${data.billingPeriod} until ${subscriptionEndDate.toISOString().slice(0, 10)}`,
+      ),
+    } as any);
+
+    return res.json({
+      message: `Payment recorded. Paid until ${subscriptionEndDate.toISOString().slice(0, 10)}.`,
+      payment,
+      tenant: updatedTenant,
+    });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: error.errors[0]?.message || "Invalid payment details" });
+    }
+    console.error("Manual payment error:", error);
+    return res.status(500).json({ message: "Failed to record payment" });
   }
 });
 

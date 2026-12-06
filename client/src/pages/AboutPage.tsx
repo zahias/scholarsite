@@ -137,7 +137,7 @@ export default function AboutPage() {
                 <div className="bg-[#F0F4F8] rounded-xl px-5 py-[18px]">
                   <div className="font-serif text-base font-medium text-midnight mb-1">Contact Form</div>
                   <div className="text-[13.5px] text-[#75777E] mb-2">Quick questions & help</div>
-                  <Link href="/contact" className="text-sm text-[#2563EB] no-underline">Open contact form →</Link>
+                  <Link href="/contact?topic=support" className="text-sm text-[#2563EB] no-underline">Open contact form →</Link>
                   <div className="flex items-center gap-1.5 text-[13px] text-[#75777E] mt-2">
                     <Clock size={12} /> Usually within minutes
                   </div>

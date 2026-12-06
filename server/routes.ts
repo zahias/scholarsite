@@ -9,13 +9,13 @@ import multer from "multer";
 import { Client as ObjectStorageClient } from "@replit/object-storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import path from "path";
-import { authRouter } from "./auth";
+import { authRouter, sendAdminAlertEmail } from "./auth";
 import { adminRouter } from "./adminRoutes";
 import tenantRouter from "./tenantRoutes";
 import researcherRouter from "./researcherRoutes";
 import checkoutRouter from "./checkoutRoutes";
 import { tenantResolver } from "./tenantMiddleware";
-import { getTenantAccessMessage, getTenantAccessState, tenantHasServiceAccess } from "./billing";
+import { getTenantAccessMessage, getPublicAccessState, tenantIsPubliclyVisible } from "./billing";
 import fetch from "node-fetch";
 import nodemailer from "nodemailer";
 import { runScheduledSync } from "./services/syncScheduler";
@@ -691,6 +691,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return { data: await request, cacheStatus: coalesced ? "COALESCED" : "MISS" };
   };
 
+  // Single gate for anything that exposes researcher-authored profile content
+  // (bio, photo, email, CV) to the public: the profile must be marked public
+  // AND its tenant must be paid/trialing AND its ownership claim approved.
+  const isProfilePubliclyVisible = async (profile: { isPublic: boolean | null; tenantId: string | null } | null | undefined) => {
+    if (!profile?.isPublic || !profile.tenantId) return false;
+    const tenant = await storage.getTenant(profile.tenantId).catch(() => undefined);
+    return !!tenant && tenantIsPubliclyVisible(tenant);
+  };
+
   const sendPreviewResponse = async (
     req: Request,
     res: Response,
@@ -751,7 +760,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (pool) {
         const tenants = await storage.getAllTenants();
         for (const tenant of tenants) {
-          if (!tenantHasServiceAccess(tenant)) continue;
+          if (!tenantIsPubliclyVisible(tenant)) continue;
           const profile = await storage.getResearcherProfileByTenant(tenant.id).catch(() => null);
           if (!profile?.isPublic || !profile.openalexId) continue;
           const domains = await storage.getDomainsByTenant(tenant.id).catch(() => []);
@@ -787,7 +796,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/researcher/:openalexId', async (req, res, next) => {
     try {
       const { openalexId } = req.params;
-      const profile = pool ? await storage.getResearcherProfileByOpenalexId(openalexId).catch(() => null) : null;
+      const storedProfile = pool ? await storage.getResearcherProfileByOpenalexId(openalexId).catch(() => null) : null;
+      // Unapproved/expired profiles render like any unclaimed preview — their
+      // bio and photo must not leak into link previews.
+      const profile = storedProfile && (await isProfilePubliclyVisible(storedProfile)) ? storedProfile : null;
       const researcherData = await storage.getOpenalexData(openalexId, 'researcher').catch(() => null);
       let liveResearcher: any = researcherData?.data;
       if (!liveResearcher) {
@@ -838,7 +850,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       if (!req.tenant || req.isMarketingSite) return next();
       const profile = await storage.getResearcherProfileByTenant(req.tenant.id).catch(() => null);
-      if (!profile || !profile.openalexId || !profile.isPublic) return next();
+      if (!profile || !profile.openalexId || !profile.isPublic || !tenantIsPubliclyVisible(req.tenant)) {
+        // An unlinked, hidden or not-yet-approved site shows a "coming soon"
+        // page; keep it out of search results until there is a real portfolio.
+        res.set('X-Robots-Tag', 'noindex');
+        return next();
+      }
 
       const researcherData = await storage.getOpenalexData(profile.openalexId, 'researcher').catch(() => null);
       const liveResearcher: any = researcherData?.data;
@@ -950,7 +967,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      const accessState = getTenantAccessState(tenant);
+      const accessState = getPublicAccessState(tenant);
 
       // Get the researcher profile for this tenant
       const profile = await storage.getResearcherProfileByTenant(tenant.id);
@@ -992,7 +1009,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "No tenant found for this domain" });
       }
 
-      const accessState = getTenantAccessState(tenant);
+      const accessState = getPublicAccessState(tenant);
       const profile = await storage.getResearcherProfileByTenant(tenant.id);
 
       if (!profile || !profile.openalexId) {
@@ -1003,7 +1020,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      if (!tenantHasServiceAccess(tenant) || !profile.isPublic) {
+      if (!tenantIsPubliclyVisible(tenant) || !profile.isPublic) {
         return sendPreviewResponse(req, res, profile.openalexId, "inactive", accessState);
       }
 
@@ -1082,8 +1099,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return sendPreviewResponse(req, res, openalexId, "orphaned");
       }
 
-      const accessState = getTenantAccessState(tenant);
-      if (!profile.isPublic || !tenantHasServiceAccess(tenant)) {
+      const accessState = getPublicAccessState(tenant);
+      if (!profile.isPublic || !tenantIsPubliclyVisible(tenant)) {
         return sendPreviewResponse(req, res, openalexId, "inactive", accessState);
       }
 
@@ -1317,64 +1334,133 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Search authors by name using OpenAlex full search API (public - for landing page search)
+  // Search authors (public - landing, signup and dashboard search boxes).
+  // Accepts a name, "name, institution", an ORCID iD/URL, or an OpenAlex ID.
   app.get('/api/openalex/autocomplete', async (req, res) => {
     try {
-      const query = req.query.q as string;
-      if (!query || query.length < 2) {
+      const rawQuery = String(req.query.q ?? '').trim();
+      if (rawQuery.length < 2) {
         return res.json({ results: [] });
       }
 
-      // OpenAlex's /authors?search= is a full-text search across the whole
-      // author record (including affiliations), so "Marie Curie" could return
-      // unrelated people at unrelated institutions ahead of the real match.
-      // /autocomplete/authors is purpose-built for name-prefix lookups and
-      // ranks by name relevance first — preserve that ordering, then promote
-      // exact normalized name matches on top of it.
-      const response = await fetch(
-        `https://api.openalex.org/autocomplete/authors?q=${encodeURIComponent(query)}`
-      );
+      const withKey = (url: string) => {
+        const apiKey = process.env.OPENALEX_API_KEY;
+        if (!apiKey) return url;
+        return `${url}${url.includes('?') ? '&' : '?'}api_key=${encodeURIComponent(apiKey)}`;
+      };
+      const fetchJson = async (url: string) => {
+        const response = await fetch(withKey(url), { signal: AbortSignal.timeout(15_000) });
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error(`OpenAlex API error: ${response.status}`);
+        return response.json() as Promise<any>;
+      };
+      const institutionOf = (author: any): string =>
+        author.hint
+        || author.last_known_institutions?.[0]?.display_name
+        || author.affiliations?.[0]?.institution?.display_name
+        || '';
+      const toResult = (author: any) => ({
+        id: String(author.id).replace('https://openalex.org/', ''),
+        display_name: author.display_name,
+        hint: institutionOf(author),
+        works_count: author.works_count || 0,
+        cited_by_count: author.cited_by_count || 0,
+        orcid: author.orcid ? String(author.orcid).replace('https://orcid.org/', '') : (author.external_id?.includes('orcid.org') ? String(author.external_id).replace('https://orcid.org/', '') : null),
+      });
 
-      if (!response.ok) {
-        throw new Error(`OpenAlex API error: ${response.status}`);
+      // Exact identifiers: an ORCID iD (bare or URL) or an OpenAlex author ID.
+      const orcidMatch = rawQuery.match(/(\d{4}-\d{4}-\d{4}-\d{3}[\dXx])/);
+      const openalexMatch = rawQuery.match(/^(?:https?:\/\/openalex\.org\/)?(A\d{4,15})$/i);
+      if (orcidMatch || openalexMatch) {
+        const lookup = orcidMatch
+          ? `https://api.openalex.org/authors/orcid:${orcidMatch[1].toUpperCase()}`
+          : `https://api.openalex.org/authors/${openalexMatch![1].toUpperCase()}`;
+        const author = await fetchJson(lookup);
+        return res.json({ results: author?.id ? [toResult(author)] : [] });
       }
 
-      const data = await response.json() as { results: any[] };
+      // "Wei Zhang, Tsinghua" narrows a common name to one institution.
+      const [namePart, ...institutionParts] = rawQuery.split(',');
+      const query = namePart.trim();
+      const institutionQuery = institutionParts.join(',').trim();
+      if (query.length < 2) {
+        return res.json({ results: [] });
+      }
 
+      // Keep letters in every script so non-Latin names still match.
+      const NON_NAME_CHARS = new RegExp('[^\\p{L}\\p{N}]+', 'gu');
       const normalizeName = (value: string) => value
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
-        .replace(/[^a-z0-9]+/g, ' ')
+        .replace(NON_NAME_CHARS, ' ')
         .trim()
         .replace(/\s+/g, ' ');
 
+      // /autocomplete/authors ranks by name relevance but returns at most 10,
+      // which hides most people with a common name. /authors?search= returns
+      // many more but also matches on affiliations, so its results are merged
+      // after the autocomplete ones and ranked by how well the name matches.
+      const searchFields = 'id,display_name,orcid,works_count,cited_by_count,last_known_institutions';
+      const [autocomplete, fullSearch] = await Promise.all([
+        fetchJson(`https://api.openalex.org/autocomplete/authors?q=${encodeURIComponent(query)}`),
+        fetchJson(`https://api.openalex.org/authors?search=${encodeURIComponent(query)}&per-page=40&select=${searchFields}`)
+          .catch((error) => {
+            console.warn('[Search] OpenAlex full author search failed:', error);
+            return null;
+          }),
+      ]);
+
       const normalizedQuery = normalizeName(query);
       const queryTokens = normalizedQuery.split(' ').filter(Boolean);
+      const normalizedInstitution = normalizeName(institutionQuery);
 
-      const results = data.results
-        .map((author: any, relevanceIndex: number) => {
+      const seen = new Map<string, any>();
+      const candidates = [
+        ...(autocomplete?.results ?? []),
+        ...(fullSearch?.results ?? []),
+      ];
+      candidates.forEach((author: any) => {
+        const id = String(author.id);
+        const existing = seen.get(id);
+        if (existing) {
+          // Keep the autocomplete ordering but enrich it with affiliations.
+          existing.affiliations = existing.affiliations ?? author.affiliations;
+          existing.last_known_institutions = existing.last_known_institutions ?? author.last_known_institutions;
+          existing.orcid = existing.orcid ?? author.orcid;
+          return;
+        }
+        seen.set(id, { ...author, relevanceIndex: seen.size });
+      });
+
+      const allInstitutions = (author: any): string => normalizeName([
+        author.hint,
+        ...(author.last_known_institutions ?? []).map((i: any) => i?.display_name),
+        ...(author.affiliations ?? []).map((a: any) => a?.institution?.display_name),
+      ].filter(Boolean).join(' '));
+
+      const results = Array.from(seen.values())
+        .filter((author: any) => !normalizedInstitution
+          || normalizedInstitution.split(' ').every((token) => allInstitutions(author).includes(token)))
+        .map((author: any) => {
           const normalizedName = normalizeName(author.display_name || '');
           const nameTokens = new Set(normalizedName.split(' ').filter(Boolean));
           const isExact = normalizedName === normalizedQuery;
           const containsAllTokens = queryTokens.length > 0 && queryTokens.every((token) => nameTokens.has(token));
-
           return {
-            id: author.id.replace('https://openalex.org/', ''),
-            display_name: author.display_name,
-            hint: author.hint || author.last_known_institutions?.[0]?.display_name || '',
-            works_count: author.works_count || 0,
-            cited_by_count: author.cited_by_count || 0,
+            author,
             rank: isExact ? 0 : containsAllTokens ? 1 : 2,
-            relevanceIndex,
           };
         })
         .sort((a, b) => {
           if (a.rank !== b.rank) return a.rank - b.rank;
-          if (a.rank === 0 && a.works_count !== b.works_count) return b.works_count - a.works_count;
-          return a.relevanceIndex - b.relevanceIndex;
+          if (a.rank <= 1 && a.author.works_count !== b.author.works_count) {
+            return (b.author.works_count || 0) - (a.author.works_count || 0);
+          }
+          return a.author.relevanceIndex - b.author.relevanceIndex;
         })
-        .map(({ rank: _rank, relevanceIndex: _relevanceIndex, ...author }) => author);
+        .slice(0, 30)
+        .map(({ author }) => toResult(author));
 
       res.json({ results });
     } catch (error) {
@@ -1424,14 +1510,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.status(401).json({ message: 'Invalid job token' });
     }
 
+    // Every run is recorded so the admin home can show when the scheduled job
+    // last ran; a silent stop (expired token, disabled workflow) was invisible.
+    const recordRun = (result: Record<string, unknown>) =>
+      storage.upsertSetting('sync_job_last_run', JSON.stringify({ at: new Date().toISOString(), ...result }))
+        .catch((err) => console.error('[SyncJob] Failed to record run:', err));
+
     try {
       const stats = await runScheduledSync();
       if (stats.alreadyRunning) {
         return res.status(409).json({ message: 'Synchronization already running', ...stats });
       }
+      await recordRun({ ok: stats.errors === 0, ...stats });
+      if (stats.errors > 0) {
+        sendAdminAlertEmail(`OpenAlex sync: ${stats.errors} portfolio${stats.errors === 1 ? '' : 's'} failed to update`, [
+          `Today's scheduled sync updated ${stats.synced} portfolio(s) and failed on ${stats.errors}.`,
+          'Open the sync board to see which ones and retry them.',
+        ]).catch((err) => console.error('[SyncJob] Failed to send alert email:', err));
+      }
       return res.json({ message: 'Scheduled synchronization completed', ...stats });
     } catch (error) {
       console.error('[SyncJob] Scheduled synchronization failed:', error);
+      await recordRun({ ok: false, error: error instanceof Error ? error.message : 'Unknown error' });
+      sendAdminAlertEmail('OpenAlex sync failed to run', [
+        "Today's scheduled sync stopped with an error before finishing.",
+        error instanceof Error ? `Error: ${error.message}` : 'Unknown error.',
+      ]).catch((err) => console.error('[SyncJob] Failed to send alert email:', err));
       return res.status(500).json({ message: 'Scheduled synchronization failed' });
     }
   });
@@ -1696,8 +1800,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const profile = await storage.getResearcherProfileByOpenalexId(openalexId);
       const tenant = (req as any).tenant;
 
-      // Allow access if: profile is public OR request comes from a tenant site with matching profile
-      const isAuthorized = profile && (profile.isPublic || (tenant && profile.tenantId === tenant.id));
+      // Allow access if: profile is publicly visible OR request comes from a tenant site with matching profile
+      const isAuthorized = profile && ((await isProfilePubliclyVisible(profile)) || (tenant && profile.tenantId === tenant.id));
 
       if (profile && !isAuthorized) {
         return res.status(404).json({ message: "Researcher not found or not public" });
@@ -1783,9 +1887,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { openalexId } = req.params;
 
-      // Get researcher profile (must be public)
+      // Get researcher profile (must be publicly visible)
       const profile = await storage.getResearcherProfileByOpenalexId(openalexId);
-      if (!profile || !profile.isPublic) {
+      if (!profile || !(await isProfilePubliclyVisible(profile))) {
         return res.status(404).json({ message: "Researcher not found or not public" });
       }
 
@@ -2247,6 +2351,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const issueTypeLabels: Record<string, string> = {
         'wrong_person': 'Wrong person / Not me',
+        'impersonation': 'IMPERSONATION: site not run by this researcher',
         'wrong_publications': 'Wrong publications listed',
         'missing_publications': 'Missing publications',
         'wrong_affiliation': 'Wrong affiliation',

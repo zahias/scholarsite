@@ -11,6 +11,8 @@ import {
   ArrowLeft, ArrowRight, CheckCircle, Eye, EyeOff, Loader2, Search, BookOpen, ExternalLink,
 } from "lucide-react";
 import { PRICING } from "@shared/pricing";
+import { suggestSubdomain } from "@shared/subdomain";
+import SiteAddressField, { type SiteAddressStatus } from "@/components/SiteAddressField";
 
 // -- Schemas --
 const step1Schema = z.object({
@@ -89,7 +91,7 @@ function BenefitsPanel() {
             </div>
             <div>
               <div className="text-white font-semibold text-sm">Jane Smith, PhD</div>
-              <div className="text-white/55 text-xs">scholar.name/janesmith</div>
+              <div className="text-white/55 text-xs">jane-smith.scholar.name</div>
             </div>
           </div>
           <div className="grid grid-cols-3 gap-2 mb-3">
@@ -111,7 +113,7 @@ function BenefitsPanel() {
         <div className="flex flex-col gap-4">
           {[
             ["Auto-sync publications", "Linked to OpenAlex — checked monthly for newly indexed works."],
-            ["Institutional credibility", "A URL like scholar.name/you signals professionalism."],
+            ["Your own address", "A link like your-name.scholar.name for your email signature and CV."],
             ["Citation analytics", "Track your h-index, i10, and citation trends over time."],
             ["14-day free trial", `Full access, no credit card required. Starter from $${PRICING.starter.monthly}/mo after.`],
           ].map(([title, desc]) => (
@@ -136,8 +138,17 @@ export default function SignupPage() {
   const [, navigate] = useLocation();
   const { toast } = useToast();
 
+  // Arriving from a profile preview's "Claim This Profile" button carries the
+  // researcher through (?openalex=A123…), so the visitor doesn't have to search
+  // for themselves a second time. Claiming is then a single step.
+  const [claimId, setClaimId] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    const raw = new URLSearchParams(window.location.search).get("openalex") || "";
+    return /^A\d{4,15}$/i.test(raw) ? raw.toUpperCase() : null;
+  });
+
   const [step, setStep] = useState(1);
-  const totalSteps = 2;
+  const totalSteps = claimId ? 1 : 2;
 
   const [showPassword, setShowPassword] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -145,6 +156,10 @@ export default function SignupPage() {
   const [showResults, setShowResults] = useState(false);
   const [selectedAuthor, setSelectedAuthor] = useState<AuthorSearchResult | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [siteAddress, setSiteAddress] = useState("");
+  const [siteAddressTouched, setSiteAddressTouched] = useState(false);
+  const [siteAddressStatus, setSiteAddressStatus] = useState<SiteAddressStatus>("idle");
+  const [siteAddressError, setSiteAddressError] = useState<string | null>(null);
   const searchRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
@@ -153,6 +168,54 @@ export default function SignupPage() {
     resolver: zodResolver(step1Schema),
     defaultValues: { firstName: "", lastName: "", email: "", password: "", affiliation: "" },
   });
+
+  const { data: claimAuthor, isLoading: isLoadingClaim, isError: claimFailed } = useQuery<AuthorSearchResult>({
+    queryKey: ["/api/openalex/author", claimId],
+    enabled: !!claimId,
+    queryFn: async () => {
+      const response = await fetch(`/api/openalex/author/${encodeURIComponent(claimId!)}`);
+      if (!response.ok) throw new Error("Author not found");
+      const a = await response.json();
+      return {
+        id: String(a.id || claimId).replace("https://openalex.org/", ""),
+        display_name: a.display_name || "",
+        hint: a.last_known_institutions?.[0]?.display_name || "",
+        works_count: a.works_count || 0,
+        cited_by_count: a.cited_by_count || 0,
+      };
+    },
+    staleTime: 1000 * 60 * 10,
+  });
+
+  useEffect(() => {
+    if (!claimAuthor) return;
+    setSelectedAuthor(claimAuthor);
+    const parts = claimAuthor.display_name.trim().split(/\s+/);
+    if (parts.length >= 2) {
+      if (!form.getValues("firstName")) form.setValue("firstName", parts.slice(0, -1).join(" "));
+      if (!form.getValues("lastName")) form.setValue("lastName", parts[parts.length - 1]);
+    }
+    if (claimAuthor.hint && !form.getValues("affiliation")) form.setValue("affiliation", claimAuthor.hint);
+  }, [claimAuthor]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A broken or unknown ID falls back to the normal two-step flow.
+  useEffect(() => {
+    if (claimFailed) setClaimId(null);
+  }, [claimFailed]);
+
+  const cancelClaim = () => {
+    setClaimId(null);
+    setSelectedAuthor(null);
+    window.history.replaceState(null, "", "/signup");
+  };
+
+  // Suggest an address from the name until the researcher edits it themselves.
+  const watchedFirstName = form.watch("firstName") ?? "";
+  const watchedLastName = form.watch("lastName") ?? "";
+  useEffect(() => {
+    if (siteAddressTouched) return;
+    setSiteAddress(suggestSubdomain(watchedFirstName, watchedLastName));
+  }, [watchedFirstName, watchedLastName, siteAddressTouched]);
 
   const passwordValue = form.watch("password") ?? "";
   const strengthLevel = passwordStrength(passwordValue);
@@ -191,16 +254,24 @@ export default function SignupPage() {
           firstName: data.firstName, lastName: data.lastName,
           email: data.email, password: data.password,
           openalexId: data.openalexId, affiliation: data.affiliation,
+          subdomain: siteAddress || undefined,
         }),
       });
       if (!response.ok) {
         const error = await response.json();
+        if (error.field === "subdomain") {
+          setSiteAddressError(error.message);
+          setStep(1);
+        }
         throw new Error(error.message || "Signup failed");
       }
       return response.json();
     },
     onSuccess: () => {
-      // Persist selected OpenAlex author so dashboard can pre-fill the connect card
+      // Persist selected OpenAlex author so dashboard can pre-fill the connect card.
+      // Always clear any earlier selection first: on a shared computer a stale
+      // value from someone else's signup was being offered to the next account.
+      try { localStorage.removeItem('pendingOpenalexConnect'); } catch { /* storage unavailable */ }
       if (selectedAuthor) {
         localStorage.setItem('pendingOpenalexConnect', JSON.stringify({
           id: selectedAuthor.id,
@@ -220,7 +291,17 @@ export default function SignupPage() {
   });
 
   const handleStep1Next = async () => {
-    const valid = await form.trigger();
+    const formValid = await form.trigger();
+    const siteAddressValid = siteAddress === "" || siteAddressStatus === "available" || siteAddressStatus === "error";
+    if (!siteAddressValid) {
+      if (siteAddressStatus === "checking") return;
+      document.querySelector<HTMLInputElement>('[data-testid="input-site-address"]')?.focus();
+    }
+    const valid = formValid && siteAddressValid;
+    if (valid && claimId && selectedAuthor) {
+      signupMutation.mutate({ ...form.getValues(), openalexId: selectedAuthor.id });
+      return;
+    }
     if (valid) {
       const { firstName, lastName } = form.getValues();
       setSearchQuery(`${firstName} ${lastName}`);
@@ -314,13 +395,36 @@ export default function SignupPage() {
               {step === 1 ? "Back to Home" : "Back"}
             </button>
 
-            <ProgressDots />
+            {totalSteps > 1 && <ProgressDots />}
 
             {/* Step 1: Credentials */}
             {step === 1 && (
               <>
-                <h1 className="font-serif text-2xl font-medium text-midnight mb-1.5 tracking-[-0.015em]">Start your free 14-day trial</h1>
-                <p className="text-sm text-[#44474D] mb-7 leading-normal">Step 1 of {totalSteps} — no credit card required</p>
+                <h1 className="font-serif text-2xl font-medium text-midnight mb-1.5 tracking-[-0.015em]">{claimId ? "Claim your portfolio" : "Start your free 14-day trial"}</h1>
+                <p className="text-sm text-[#44474D] mb-5 leading-normal">
+                  {claimId ? "Free for 14 days — no credit card required" : `Step 1 of ${totalSteps} — no credit card required`}
+                </p>
+
+                {claimId && (
+                  <div className="mb-6 rounded-xl border border-midnight/[.12] bg-[#F0F4F8] px-4 py-3.5" data-testid="claim-summary">
+                    {isLoadingClaim || !selectedAuthor ? (
+                      <div className="flex items-center gap-2 text-sm text-[#44474D]"><Loader2 size={14} className="animate-spin" /> Loading the profile you're claiming…</div>
+                    ) : (
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-[11px] uppercase tracking-[.12em] text-[#75777E] mb-1">You're claiming</div>
+                          <div className="text-[15px] font-semibold text-midnight truncate">{selectedAuthor.display_name}</div>
+                          <div className="text-[12.5px] text-[#44474D] truncate">
+                            {[selectedAuthor.hint, `${selectedAuthor.works_count.toLocaleString()} publications`].filter(Boolean).join(" · ")}
+                          </div>
+                        </div>
+                        <button type="button" onClick={cancelClaim} className="shrink-0 text-[12.5px] text-midnight underline decoration-warm underline-offset-2 bg-transparent border-none cursor-pointer p-0">
+                          Not you?
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="auth-divider mt-0">Sign up with email</div>
 
@@ -341,6 +445,19 @@ export default function SignupPage() {
                           <FormMessage />
                         </FormItem>
                       )} />
+                    </div>
+
+                    <div>
+                      <SiteAddressField
+                        value={siteAddress}
+                        onChange={(next) => { setSiteAddress(next); setSiteAddressTouched(true); setSiteAddressError(null); }}
+                        onStatusChange={setSiteAddressStatus}
+                        serverError={siteAddressError}
+                        inputClassName={inputClass}
+                      />
+                      {!siteAddress && (
+                        <p className="text-[12px] text-[#75777E] mt-1">Pick an address in Latin letters, for example your name in English.</p>
+                      )}
                     </div>
 
                     <FormField control={form.control} name="email" render={({ field }) => (
@@ -385,8 +502,10 @@ export default function SignupPage() {
                       <a href="/privacy" className="text-midnight underline decoration-warm">Privacy Policy</a>.
                     </p>
 
-                    <button type="submit" className="w-full px-5 py-3 bg-midnight text-white rounded-lg text-sm font-semibold border-none cursor-pointer flex items-center justify-center gap-2">
-                      Continue <ArrowRight size={15} />
+                    <button type="submit" disabled={signupMutation.isPending || (!!claimId && !selectedAuthor)} className="w-full px-5 py-3 bg-midnight text-white rounded-lg text-sm font-semibold border-none cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">
+                      {signupMutation.isPending
+                        ? <><Loader2 size={15} className="animate-spin" /> Creating account...</>
+                        : claimId ? <>Create My Portfolio <ArrowRight size={15} /></> : <>Continue <ArrowRight size={15} /></>}
                     </button>
                   </form>
                 </Form>
@@ -403,7 +522,7 @@ export default function SignupPage() {
                 <div className="relative mb-5" ref={searchRef}>
                   <div className="relative">
                     <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#75777E]" />
-                    <input type="text" placeholder="Search by name..." value={searchQuery}
+                    <input type="text" placeholder="Your name, or your ORCID iD" value={searchQuery}
                       onChange={(e) => { setSearchQuery(e.target.value); setShowResults(true); setSelectedAuthor(null); }}
                       onFocus={() => setShowResults(true)}
                       className={`${inputClass} pl-9`} />
@@ -431,6 +550,12 @@ export default function SignupPage() {
                     </div>
                   )}
                 </div>
+
+                {!selectedAuthor && (
+                  <p className="text-xs text-[#75777E] -mt-3 mb-5 leading-normal">
+                    Common name? Add your institution after a comma, for example &ldquo;Wei Zhang, Tsinghua&rdquo;.
+                  </p>
+                )}
 
                 {/* Selected author card */}
                 {selectedAuthor && (

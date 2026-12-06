@@ -8,6 +8,7 @@ import { ThemePreviewSwatch } from "@/components/ThemePreviewSwatch";
 import SectionEditor, { type SectionEditorHandle } from "@/components/SectionEditor";
 import { parseSectionContentForEditing, extractPlainTextPreview } from "@/lib/renderSectionContent";
 import { titleCaseName } from "@shared/formatName";
+import SiteAddressField, { type SiteAddressStatus } from "@/components/SiteAddressField";
 import {
   DndContext,
   closestCenter,
@@ -87,6 +88,7 @@ interface TenantProfile {
   id: string;
   tenantId: string;
   openalexId: string | null;
+  linkedOpenalexIds?: string[] | null;
   displayName: string | null;
   title: string | null;
   currentPosition: string | null;
@@ -126,6 +128,7 @@ interface TenantData {
   accessState?: string;
   accessMessage?: string;
   hasServiceAccess?: boolean;
+  claimApproved?: boolean;
   domains: Domain[];
   profile: TenantProfile | null;
 }
@@ -287,6 +290,262 @@ function SortableSectionRow({ section, chip, btnIcon, onEdit, onToggleVisibility
 }
 
 // ───── Component ─────
+
+// Download-my-data and delete-my-account, as the Privacy Policy promises.
+function AccountDataCard(styles: {
+  cardStyle: React.CSSProperties; cardHeaderStyle: React.CSSProperties; cardTitleStyle: React.CSSProperties;
+  cardDescStyle: React.CSSProperties; cardBodyStyle: React.CSSProperties; inputStyle: React.CSSProperties; labelStyle: React.CSSProperties;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [password, setPassword] = useState("");
+  const [confirmText, setConfirmText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const deleteMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch("/api/researcher/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ password }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || "Couldn't delete your account");
+      return data;
+    },
+    onSuccess: () => {
+      try { localStorage.removeItem("pendingOpenalexConnect"); } catch { /* storage unavailable */ }
+      queryClient.clear();
+      window.location.href = "https://scholar.name/?account=deleted";
+    },
+    onError: (err: Error) => setError(err.message),
+  });
+
+  const canDelete = password.length > 0 && confirmText.trim().toUpperCase() === "DELETE" && !deleteMutation.isPending;
+
+  return (
+    <div style={styles.cardStyle} data-testid="card-account-data">
+      <div style={styles.cardHeaderStyle}>
+        <div style={styles.cardTitleStyle}><Download size={17} style={{ color: "#0B1F3A" }} /> Your data</div>
+        <div style={styles.cardDescStyle}>Download a copy of your data or delete your account</div>
+      </div>
+      <div style={{ ...styles.cardBodyStyle, display: "flex", flexDirection: "column", gap: 18 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 13.5, color: "#44474D", flex: 1, minWidth: 200 }}>
+            Your account details, profile, custom sections, publication choices and payment history, as a JSON file.
+          </span>
+          <a href="/api/researcher/export" download
+            style={{ fontSize: 13, fontWeight: 600, color: "#0B1F3A", border: "1px solid rgba(11,31,58,.18)", borderRadius: 7, padding: "8px 14px", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
+            data-testid="link-export-data">
+            <Download size={13} /> Download my data
+          </a>
+        </div>
+        <hr style={{ border: "none", borderTop: "1px solid rgba(11,31,58,.07)", margin: 0 }} />
+        <div>
+          <p style={{ ...styles.labelStyle, color: "#DC2626", marginBottom: 4 }}>Delete account</p>
+          <p style={{ fontSize: 13, color: "#75777E", margin: "0 0 10px" }}>
+            Permanently deletes your login, your portfolio, its address and your uploaded files. Your site stops working right away. This can't be undone.
+          </p>
+          {!confirming ? (
+            <button type="button" onClick={() => setConfirming(true)}
+              style={{ fontSize: 13, fontWeight: 600, color: "#DC2626", background: "none", border: "1px solid rgba(220,38,38,.4)", borderRadius: 7, padding: "8px 14px", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+              data-testid="button-start-delete-account">
+              <Trash2 size={13} /> Delete my account
+            </button>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: 14, borderRadius: 9, border: "1px solid rgba(220,38,38,.3)", background: "rgba(220,38,38,.04)" }}>
+              <div>
+                <label htmlFor="delete-password" style={styles.labelStyle}>Your password</label>
+                <input id="delete-password" type="password" autoComplete="current-password" value={password}
+                  onChange={(e) => { setPassword(e.target.value); setError(null); }} style={styles.inputStyle} />
+              </div>
+              <div>
+                <label htmlFor="delete-confirm" style={styles.labelStyle}>Type DELETE to confirm</label>
+                <input id="delete-confirm" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} style={styles.inputStyle} autoComplete="off" />
+              </div>
+              {error && <p role="alert" style={{ fontSize: 13, color: "#DC2626", margin: 0 }}>{error}</p>}
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="button" disabled={!canDelete} onClick={() => deleteMutation.mutate()}
+                  style={{ fontSize: 13, fontWeight: 600, color: "#fff", background: "#DC2626", border: "none", borderRadius: 7, padding: "8px 14px", cursor: canDelete ? "pointer" : "not-allowed", opacity: canDelete ? 1 : 0.5 }}
+                  data-testid="button-confirm-delete-account">
+                  {deleteMutation.isPending ? "Deleting…" : "Permanently delete"}
+                </button>
+                <button type="button" onClick={() => { setConfirming(false); setPassword(""); setConfirmText(""); setError(null); }}
+                  style={{ fontSize: 13, color: "#44474D", background: "none", border: "1px solid rgba(11,31,58,.14)", borderRadius: 7, padding: "8px 14px", cursor: "pointer" }}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Extra OpenAlex author records merged into this profile.
+function LinkedRecordsEditor({ primaryId, linkedIds }: { primaryId: string; linkedIds: string[] }) {
+  const { toast } = useToast();
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const mutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const response = await fetch("/api/researcher/linked-openalex-ids", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ ids }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || "Couldn't update linked records");
+      return data as { linkedOpenalexIds: string[] };
+    },
+    onSuccess: () => {
+      setDraft("");
+      setError(null);
+      toast({ title: "Linked records updated", description: "Your publications are being refreshed. This can take a minute." });
+      queryClient.invalidateQueries({ queryKey: ["/api/researcher/my-tenant"] });
+    },
+    onError: (err: Error) => setError(err.message),
+  });
+
+  const add = () => {
+    const value = draft.trim();
+    if (!value) return;
+    mutation.mutate([...linkedIds, value]);
+  };
+
+  return (
+    <div style={{ marginTop: 12 }} data-testid="linked-records">
+      <p style={{ fontSize: 13, color: "#44474D", margin: "0 0 8px" }}>
+        Missing papers? OpenAlex sometimes splits one person into several records. Find the other record with the
+        search on the <a href="https://scholar.name/" target="_blank" rel="noopener noreferrer" style={{ color: "#2563EB" }}>Scholar.name homepage</a>,
+        copy the ID at the end of its link (like A5012345678) and add it here. Its papers are merged into your portfolio.
+      </p>
+      {linkedIds.length > 0 && (
+        <ul style={{ listStyle: "none", padding: 0, margin: "0 0 8px", display: "flex", flexDirection: "column", gap: 6 }}>
+          {linkedIds.map((id) => (
+            <li key={id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: "#F8F9FA", borderRadius: 8, border: "1px solid rgba(11,31,58,.08)" }}>
+              <a href={`https://openalex.org/authors/${id}`} target="_blank" rel="noopener noreferrer" style={{ fontFamily: "monospace", fontSize: 12.5, color: "#0B1F3A", flex: 1 }}>{id}</a>
+              <button type="button" disabled={mutation.isPending} onClick={() => mutation.mutate(linkedIds.filter((x) => x !== id))}
+                style={{ fontSize: 12.5, color: "#DC2626", background: "none", border: "none", cursor: "pointer", padding: 0 }}
+                aria-label={`Remove linked record ${id}`}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {linkedIds.length < 5 && (
+        <div style={{ display: "flex", gap: 8 }}>
+          <input value={draft} onChange={(e) => { setDraft(e.target.value); setError(null); }} placeholder="A5012345678 or openalex.org link"
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
+            aria-label={`Add another OpenAlex record to ${primaryId}`}
+            style={{ flex: 1, minWidth: 0, padding: "8px 12px", fontSize: 13.5, border: "1px solid rgba(11,31,58,.14)", borderRadius: 8, outline: "none" }}
+            data-testid="input-linked-record" />
+          <button type="button" onClick={add} disabled={!draft.trim() || mutation.isPending}
+            style={{ fontSize: 13, fontWeight: 600, color: "#fff", background: "#0B1F3A", border: "none", borderRadius: 7, padding: "8px 14px", cursor: "pointer", opacity: !draft.trim() || mutation.isPending ? 0.5 : 1 }}
+            data-testid="button-add-linked-record">
+            {mutation.isPending ? "Saving…" : "Add record"}
+          </button>
+        </div>
+      )}
+      {error && <p role="alert" style={{ fontSize: 12.5, color: "#DC2626", margin: "6px 0 0" }}>{error}</p>}
+    </div>
+  );
+}
+
+// Lets the researcher rename their <name>.scholar.name address from Settings.
+function SiteAddressSettings({ hostname }: { hostname: string }) {
+  const { toast } = useToast();
+  const currentSubdomain = hostname.endsWith(".scholar.name") ? hostname.slice(0, -".scholar.name".length) : null;
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(currentSubdomain || "");
+  const [status, setStatus] = useState<SiteAddressStatus>("idle");
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const mutation = useMutation({
+    mutationFn: async (subdomain: string) => {
+      const response = await fetch("/api/researcher/subdomain", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ subdomain }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Couldn't change your address");
+      return data as { hostname: string; previousHostname: string | null };
+    },
+    onSuccess: (data) => {
+      setEditing(false);
+      toast({ title: "Site address updated", description: `Your portfolio is now at ${data.hostname}. The old address no longer works.` });
+      queryClient.invalidateQueries({ queryKey: ["/api/researcher/my-tenant"] });
+      // Signed in on the old address itself: that host no longer exists.
+      if (data.previousHostname && window.location.hostname === data.previousHostname) {
+        window.location.href = `https://${data.hostname}/dashboard`;
+      }
+    },
+    onError: (error: Error) => setServerError(error.message),
+  });
+
+  if (!currentSubdomain) {
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", background: "#F8F9FA", borderRadius: 9, border: "1px solid rgba(11,31,58,.08)" }}>
+        <Globe size={15} style={{ color: "#44474D", flexShrink: 0 }} />
+        <span style={{ fontSize: 14, fontWeight: 600, color: "#0B1F3A", flex: 1 }}>{hostname}</span>
+        <a href={`https://${hostname}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: "#2563EB", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 4 }}>
+          Visit Site <ExternalLink size={11} />
+        </a>
+      </div>
+    );
+  }
+
+  if (!editing) {
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", background: "#F8F9FA", borderRadius: 9, border: "1px solid rgba(11,31,58,.08)", flexWrap: "wrap" }}>
+        <Globe size={15} style={{ color: "#44474D", flexShrink: 0 }} />
+        <span style={{ fontSize: 14, fontWeight: 600, color: "#0B1F3A", flex: 1, wordBreak: "break-all" }}>{hostname}</span>
+        <button type="button" onClick={() => { setValue(currentSubdomain); setServerError(null); setEditing(true); }}
+          style={{ fontSize: 13, color: "#2563EB", background: "none", border: "none", cursor: "pointer", padding: 0, textDecoration: "underline" }}
+          data-testid="button-change-site-address">
+          Change
+        </button>
+        <a href={`https://${hostname}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: "#2563EB", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 4 }}>
+          Visit Site <ExternalLink size={11} />
+        </a>
+      </div>
+    );
+  }
+
+  const canSave = value !== currentSubdomain && (status === "available" || status === "error") && !mutation.isPending;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <SiteAddressField
+        label="New site address"
+        value={value}
+        onChange={(next) => { setValue(next); setServerError(null); }}
+        onStatusChange={setStatus}
+        currentSubdomain={currentSubdomain}
+        serverError={serverError}
+      />
+      <p style={{ fontSize: 12.5, color: "#75777E", margin: 0 }}>
+        Links and QR codes that use the old address will stop working.
+      </p>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="button" disabled={!canSave} onClick={() => mutation.mutate(value)}
+          style={{ fontSize: 13, fontWeight: 600, color: "#fff", background: "#0B1F3A", border: "none", borderRadius: 7, padding: "8px 14px", cursor: canSave ? "pointer" : "not-allowed", opacity: canSave ? 1 : 0.5 }}
+          data-testid="button-save-site-address">
+          {mutation.isPending ? "Saving…" : "Save address"}
+        </button>
+        <button type="button" onClick={() => setEditing(false)}
+          style={{ fontSize: 13, color: "#44474D", background: "none", border: "1px solid rgba(11,31,58,.14)", borderRadius: 7, padding: "8px 14px", cursor: "pointer" }}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function ResearcherDashboard() {
   const [, navigate] = useLocation();
@@ -496,6 +755,7 @@ export default function ResearcherDashboard() {
     },
     onSuccess: () => {
       queryClient.clear();
+      try { localStorage.removeItem("pendingOpenalexConnect"); } catch { /* storage unavailable */ }
       navigate("/dashboard/login");
     },
   });
@@ -1275,7 +1535,7 @@ export default function ResearcherDashboard() {
       {userData.user && !userData.user.emailVerifiedAt && (
         <div style={{ background: "#FFF8E1", borderBottom: "1px solid #FFD600", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
           <span style={{ fontSize: 14, color: "#5D4037" }}>
-            ✉️ Please verify your email address to secure your account.
+            ✉️ Please verify your email address. Your portfolio can't go public until you do.
           </span>
           <button
             onClick={() => resendVerificationMutation.mutate()}
@@ -1284,6 +1544,15 @@ export default function ResearcherDashboard() {
           >
             {resendVerificationMutation.isPending ? "Sending…" : "Resend verification email"}
           </button>
+        </div>
+      )}
+
+      {/* Ownership review banner */}
+      {tenant && tenant.claimApproved === false && userData.user?.emailVerifiedAt && (
+        <div style={{ background: "rgba(11,31,58,.05)", borderBottom: "1px solid rgba(11,31,58,.12)", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 14, color: "#0B1F3A" }}>
+            🔎 We're confirming you're the researcher on this profile. You can keep editing, and your portfolio goes public as soon as it's approved. We'll email you.
+          </span>
         </div>
       )}
 
@@ -1445,7 +1714,7 @@ export default function ResearcherDashboard() {
                   <Search size={15} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "#75777E", pointerEvents: "none" }} />
                   <input
                     type="text"
-                    placeholder="Search by name..."
+                    placeholder="Name, institution or ORCID iD"
                     value={searchQuery}
                     onChange={(e) => { setSearchQuery(e.target.value); setShowResults(true); setSelectedAuthor(null); }}
                     onFocus={() => setShowResults(true)}
@@ -1947,7 +2216,7 @@ export default function ResearcherDashboard() {
               {tenantData?.tenant?.profile?.openalexId && (
                 <div className="flex items-center justify-end" style={{ marginTop: 8 }}>
                   <a
-                    href={`/contact?subject=publication-issue&openalexId=${tenantData.tenant.profile.openalexId}`}
+                    href={`https://scholar.name/contact?topic=support&subject=publication-issue&openalexId=${tenantData.tenant.profile.openalexId}`}
                     className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors"
                   >
                     Report a publication data issue →
@@ -2345,15 +2614,9 @@ export default function ResearcherDashboard() {
 
                   {/* Domain */}
                   <div style={{ paddingBottom: 18 }}>
-                    <p style={{ ...labelStyle, marginBottom: 8 }}>Your Domain</p>
+                    <p style={{ ...labelStyle, marginBottom: 8 }}>Your Site Address</p>
                     {primaryDomain ? (
-                      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", background: "#F8F9FA", borderRadius: 9, border: "1px solid rgba(11,31,58,.08)" }}>
-                        <Globe size={15} style={{ color: "#44474D", flexShrink: 0 }} />
-                        <span style={{ fontSize: 14, fontWeight: 600, color: "#0B1F3A", flex: 1 }}>{primaryDomain.hostname}</span>
-                        <a href={`https://${primaryDomain.hostname}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: "#2563EB", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 4 }}>
-                          Visit Site <ExternalLink size={11} />
-                        </a>
-                      </div>
+                      <SiteAddressSettings hostname={primaryDomain.hostname} />
                     ) : (
                       <p style={{ fontSize: 13.5, color: "#75777E" }}>Your domain will be assigned by the administrator</p>
                     )}
@@ -2370,7 +2633,7 @@ export default function ResearcherDashboard() {
                           Upgrade to a paid plan →
                         </button>
                       ) : (
-                        <a href="/contact" style={{ fontSize: 13, color: "#2563EB", textDecoration: "underline" }}>Contact support to change your plan</a>
+                        <a href="https://scholar.name/contact?topic=support" style={{ fontSize: 13, color: "#2563EB", textDecoration: "underline" }}>Contact support to change your plan</a>
                       )}
                     </div>
                   </div>
@@ -2398,8 +2661,11 @@ export default function ResearcherDashboard() {
                     <p style={{ ...labelStyle, marginBottom: 8 }}>OpenAlex ID</p>
                     <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", background: "#F8F9FA", borderRadius: 9, border: "1px solid rgba(11,31,58,.08)" }}>
                       <span style={{ ...chip(), fontFamily: "monospace", fontSize: 11.5 }}>{profile?.openalexId || "Not connected"}</span>
-                      <span style={{ fontSize: 13, color: "#75777E" }}>To change your OpenAlex profile, contact support</span>
+                      <span style={{ fontSize: 13, color: "#75777E" }}>To change your OpenAlex profile, <a href="https://scholar.name/contact?topic=support" style={{ color: "#2563EB", textDecoration: "underline" }}>contact support</a></span>
                     </div>
+                    {profile?.openalexId && (
+                      <LinkedRecordsEditor primaryId={profile.openalexId} linkedIds={profile.linkedOpenalexIds ?? []} />
+                    )}
                   </div>
                 </div>
               </div>
@@ -2485,6 +2751,8 @@ export default function ResearcherDashboard() {
                   </div>
                 </div>
               </div>
+
+              <AccountDataCard cardStyle={cardStyle} cardHeaderStyle={cardHeaderStyle} cardTitleStyle={cardTitleStyle} cardDescStyle={cardDescStyle} cardBodyStyle={cardBodyStyle} inputStyle={inputStyle} labelStyle={labelStyle} />
             </div>
           )}
         </div>

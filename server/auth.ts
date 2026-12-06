@@ -7,6 +7,7 @@ import { OpenAlexService } from "./services/openalexApi";
 import { registerUserSchema, loginUserSchema, forgotPasswordSchema, resetPasswordSchema, type SafeUser, type UserRole } from "@shared/schema";
 import { z } from "zod";
 import { renderEmailHtml } from "./emailTemplates";
+import { validateSubdomain } from "@shared/subdomain";
 
 const router = Router();
 const openalexService = new OpenAlexService();
@@ -45,7 +46,7 @@ function createIpRateLimit(windowMs: number, maxRequests: number, label: string)
   };
 }
 
-const loginRateLimit = createIpRateLimit(15 * 60 * 1000, 15, "Login");
+export const loginRateLimit = createIpRateLimit(15 * 60 * 1000, 15, "Login");
 const registerRateLimit = createIpRateLimit(15 * 60 * 1000, 8, "Registration");
 
 // ─── Email helper ───────────────────────────────────────────────────────────
@@ -138,6 +139,80 @@ async function sendPasswordResetEmail(email: string, firstName: string, resetTok
   );
 }
 
+export async function sendNewClaimAdminEmail(claimantEmail: string, claimantName: string, openalexId: string | undefined): Promise<void> {
+  const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER;
+  if (!adminEmail) return;
+  const baseUrl = process.env.BASE_URL || "https://scholar.name";
+  const openalexLine = openalexId ? `https://openalex.org/authors/${openalexId}` : "(no OpenAlex ID yet)";
+  await sendEmail(
+    adminEmail,
+    `New profile claim to review: ${claimantName}`,
+    [
+      `${claimantName} <${claimantEmail}> signed up and claimed:`,
+      openalexLine,
+      "",
+      "Their public site stays offline until you approve the claim:",
+      `${baseUrl}/admin/customers`,
+    ].join("\n"),
+    renderEmailHtml({
+      preheader: `${claimantName} claimed a researcher profile.`,
+      heading: "New profile claim to review",
+      bodyHtml: `
+        <p style="margin:0 0 14px;"><strong>${escapeEmailHtml(claimantName)}</strong> (${escapeEmailHtml(claimantEmail)}) signed up and claimed ${openalexId ? `<a href="https://openalex.org/authors/${encodeURIComponent(openalexId)}">OpenAlex author ${escapeEmailHtml(openalexId)}</a>` : "no OpenAlex profile yet"}.</p>
+        <p style="margin:0;">Their public site stays offline until you approve the claim. Check that the email or affiliation plausibly belongs to that researcher before approving.</p>
+      `,
+      ctaLabel: "Review claims",
+      ctaUrl: `${baseUrl}/admin/customers`,
+    }),
+  );
+}
+
+export async function sendClaimApprovedEmail(email: string, firstName: string, siteUrl: string | null): Promise<void> {
+  const baseUrl = process.env.BASE_URL || "https://scholar.name";
+  await sendEmail(
+    email,
+    "Your Scholar.name portfolio is live",
+    [
+      `Hi ${firstName},`,
+      "",
+      "We've confirmed your profile claim, so your portfolio is now public.",
+      siteUrl ? `View it at: ${siteUrl}` : `Manage it at: ${baseUrl}/dashboard`,
+      "",
+      "The Scholar.name team",
+    ].join("\n"),
+    renderEmailHtml({
+      preheader: "Your Scholar.name portfolio is now public.",
+      heading: "Your portfolio is live",
+      bodyHtml: `<p style="margin:0;">Hi ${escapeEmailHtml(firstName)}, we've confirmed your profile claim, so your portfolio is now public.</p>`,
+      ctaLabel: siteUrl ? "View my portfolio" : "Open my dashboard",
+      ctaUrl: siteUrl || `${baseUrl}/dashboard`,
+    }),
+  );
+}
+
+// Operational alert to the platform admin (sync failures and similar).
+export async function sendAdminAlertEmail(subject: string, lines: string[]): Promise<void> {
+  const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER;
+  if (!adminEmail) return;
+  const baseUrl = process.env.BASE_URL || "https://scholar.name";
+  await sendEmail(
+    adminEmail,
+    subject,
+    [...lines, "", `Admin: ${baseUrl}/admin/sync`].join("\n"),
+    renderEmailHtml({
+      preheader: subject,
+      heading: subject,
+      bodyHtml: lines.map((line) => `<p style="margin:0 0 10px;">${escapeEmailHtml(line)}</p>`).join(""),
+      ctaLabel: "Open sync board",
+      ctaUrl: `${baseUrl}/admin/sync`,
+    }),
+  );
+}
+
+function escapeEmailHtml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
 declare module "express-session" {
   interface SessionData {
     userId?: string;
@@ -176,6 +251,22 @@ export async function getCurrentUser(req: Request): Promise<SafeUser | null> {
   return toSafeUser(user);
 }
 
+const subdomainCheckRateLimit = createIpRateLimit(60 * 1000, 40, "Subdomain check");
+
+// Live availability check for the site-address field on signup and settings.
+router.get("/subdomain-available", subdomainCheckRateLimit, async (req: Request, res: Response) => {
+  const subdomain = String(req.query.name ?? "").trim().toLowerCase();
+  const error = validateSubdomain(subdomain);
+  if (error) return res.json({ available: false, message: error });
+  try {
+    const available = await storage.isSubdomainAvailable(subdomain);
+    return res.json({ available, message: available ? null : "That address is already taken." });
+  } catch (err) {
+    console.error("[auth] Subdomain availability check failed:", err);
+    return res.status(500).json({ message: "Couldn't check that address right now." });
+  }
+});
+
 router.post("/register", registerRateLimit, async (req: Request, res: Response) => {
   try {
     const validatedData = registerUserSchema.parse(req.body);
@@ -190,12 +281,26 @@ router.post("/register", registerRateLimit, async (req: Request, res: Response) 
       if (claimedProfile && claimedProfile.tenantId) {
         return res.status(400).json({ message: "This researcher profile is already registered. Try logging in instead." });
       }
+      const linkingProfile = await storage.getProfileLinkingOpenalexId(validatedData.openalexId);
+      if (linkingProfile) {
+        return res.status(400).json({ message: "This researcher profile is already part of another portfolio. Try logging in instead." });
+      }
     }
 
     const passwordHash = await bcrypt.hash(validatedData.password, 12);
 
     const verificationToken = crypto.randomBytes(32).toString("hex");
     const verificationExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24h
+
+    if (validatedData.subdomain) {
+      const subdomainError = validateSubdomain(validatedData.subdomain);
+      if (subdomainError) {
+        return res.status(400).json({ message: `Site address: ${subdomainError}`, field: "subdomain" });
+      }
+      if (!(await storage.isSubdomainAvailable(validatedData.subdomain))) {
+        return res.status(409).json({ message: "That site address is already taken. Please choose another.", field: "subdomain" });
+      }
+    }
 
     const user = await storage.createUser({
       email: validatedData.email,
@@ -215,6 +320,7 @@ router.post("/register", registerRateLimit, async (req: Request, res: Response) 
     const tenant = await storage.createTrialTenant(user.id, validatedData.firstName, validatedData.lastName || "", validatedData.email, {
       openalexId: validatedData.openalexId,
       affiliation: validatedData.affiliation,
+      subdomain: validatedData.subdomain,
     });
 
     if (validatedData.openalexId) {
@@ -222,6 +328,12 @@ router.post("/register", registerRateLimit, async (req: Request, res: Response) 
         .then(() => storage.updateTenantProfile(tenant.id, { lastSyncedAt: new Date() }))
         .catch((err) => console.error("[auth] Failed to sync OpenAlex data after signup:", err));
     }
+
+    sendNewClaimAdminEmail(
+      validatedData.email,
+      `${validatedData.firstName} ${validatedData.lastName || ""}`.trim(),
+      validatedData.openalexId,
+    ).catch((err) => console.error("[auth] Failed to send new-claim admin email:", err));
 
     // Set session data directly (session.regenerate can cause issues with some session stores)
     req.session.userId = user.id;

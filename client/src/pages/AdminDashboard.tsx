@@ -9,6 +9,80 @@ import { AlertCircle, ArrowRight, Users2, DollarSign, RefreshCw } from "lucide-r
 import { getEffectiveAccessState } from "@/lib/tenantDisplay";
 import type { PlanType, TenantStatus } from "@shared/schema";
 
+interface SyncHealth {
+  jobConfigured: boolean;
+  lastJobRun: { at: string; ok: boolean; synced?: number; errors?: number; error?: string } | null;
+  lastSuccessfulSyncAt: string | null;
+  failuresLast7Days: number;
+  stalePortfolios: number;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function daysAgo(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  return Math.floor((Date.now() - new Date(iso).getTime()) / DAY_MS);
+}
+
+function describeAgo(iso: string | null | undefined): string {
+  const d = daysAgo(iso);
+  if (d === null) return "never";
+  if (d === 0) return "today";
+  if (d === 1) return "yesterday";
+  return `${d} days ago`;
+}
+
+// The OpenAlex refresh is what customers pay for, so its health sits at the
+// top of the admin home instead of being buried in the sync log.
+function SyncHealthCard({ health }: { health: SyncHealth }) {
+  const jobAge = daysAgo(health.lastJobRun?.at);
+  const problems: string[] = [];
+  if (!health.jobConfigured) {
+    problems.push("SYNC_JOB_TOKEN isn't set on the server, so the scheduled job is refused.");
+  } else if (jobAge === null) {
+    problems.push("No scheduled run has been recorded yet. If this stays after tomorrow, check the OpenAlex sync GitHub Action and its SYNC_JOB_TOKEN secret.");
+  } else if (jobAge > 2) {
+    problems.push(`The scheduled job last ran ${describeAgo(health.lastJobRun?.at)}. It should run daily; check the GitHub Action.`);
+  }
+  if (health.lastJobRun && !health.lastJobRun.ok && health.lastJobRun.error) {
+    problems.push(`Last run stopped with an error: ${health.lastJobRun.error}`);
+  }
+  if (health.stalePortfolios > 0) {
+    problems.push(`${health.stalePortfolios} active portfolio${health.stalePortfolios === 1 ? " hasn't" : "s haven't"} been refreshed in over 35 days.`);
+  }
+  if (health.failuresLast7Days > 0) {
+    problems.push(`${health.failuresLast7Days} sync failure${health.failuresLast7Days === 1 ? "" : "s"} in the last 7 days.`);
+  }
+  const healthy = problems.length === 0;
+
+  return (
+    <Card className={`bg-card ${healthy ? "border-border" : "border-red-500/50"}`} data-testid="card-sync-health">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-foreground flex items-center gap-2 text-base">
+          <RefreshCw className="w-4 h-4" /> OpenAlex sync
+          {healthy
+            ? <Badge className="bg-green-500/20 text-green-700">Healthy</Badge>
+            : <Badge className="bg-red-500/20 text-red-700">Needs attention</Badge>}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        <div className="flex flex-wrap gap-x-6 gap-y-1 text-muted-foreground">
+          <span>Last successful refresh: <strong className="text-foreground">{describeAgo(health.lastSuccessfulSyncAt)}</strong></span>
+          <span>Scheduled job last ran: <strong className="text-foreground">{describeAgo(health.lastJobRun?.at)}</strong></span>
+        </div>
+        {problems.length > 0 && (
+          <ul className="list-disc pl-5 space-y-1 text-foreground">
+            {problems.map((p) => <li key={p}>{p}</li>)}
+          </ul>
+        )}
+        <Link href="/admin/sync" className="inline-flex items-center gap-1 text-blue-600 hover:underline text-sm">
+          Open sync board <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
+      </CardContent>
+    </Card>
+  );
+}
+
 interface Tenant {
   id: string;
   name: string;
@@ -94,6 +168,11 @@ export default function AdminDashboard() {
     enabled: !!userData?.user,
   });
 
+  const { data: syncHealth } = useQuery<SyncHealth>({
+    queryKey: ["/api/admin/sync/health"],
+    enabled: !!userData?.user && userData.user.role === "admin",
+  });
+
   const { data: legacyAuditData } = useQuery<LegacyProfileAudit>({
     queryKey: ["/api/admin/legacy-profile-audit"],
     enabled: !!userData?.user,
@@ -153,6 +232,8 @@ export default function AdminDashboard() {
           <h1 className="text-2xl font-bold text-foreground">Welcome, {userData.user.firstName} {userData.user.lastName}</h1>
           <p className="text-sm text-muted-foreground">Here's what needs attention today.</p>
         </div>
+
+        {syncHealth && <SyncHealthCard health={syncHealth} />}
 
         {hasAttentionItems && (
           <Card className="bg-card border-border">

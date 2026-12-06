@@ -35,6 +35,123 @@ import { TENANT_PLANS, TENANT_STATUSES, type PlanType, type TenantStatus } from 
 import { getEffectiveAccessState, ACCESS_STATE_LABELS, ACCESS_STATE_STYLES, PLAN_LABELS } from "@/lib/tenantDisplay";
 import AdminShell from "@/components/admin/AdminShell";
 
+const PAYMENT_METHODS = [
+  { value: "bank_transfer", label: "Bank transfer" },
+  { value: "wallet", label: "Wallet (Whish, OMT…)" },
+  { value: "cash", label: "Cash" },
+  { value: "card_offline", label: "Card, taken offline" },
+  { value: "other", label: "Other" },
+] as const;
+
+// Extend a trial or record a payment taken outside online checkout.
+function BillingActions({ tenantId, plan, trialEndsAt, subscriptionEndDate }: {
+  tenantId: string;
+  plan: PlanType;
+  trialEndsAt: string | null;
+  subscriptionEndDate: string | null;
+}) {
+  const { toast } = useToast();
+  const [trialDays, setTrialDays] = useState("14");
+  const [payPlan, setPayPlan] = useState<"starter" | "professional">("starter");
+  const [period, setPeriod] = useState<"monthly" | "yearly">("yearly");
+  const [amount, setAmount] = useState("");
+  const [currency, setCurrency] = useState("USD");
+  const [method, setMethod] = useState<string>("bank_transfer");
+  const [reference, setReference] = useState("");
+
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["/api/admin/tenants", tenantId] });
+    queryClient.invalidateQueries({ queryKey: ["/api/admin/tenants", tenantId, "payments"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/admin/tenants"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/admin/payments"] });
+  };
+
+  const extendTrial = useMutation({
+    mutationFn: async () => (await apiRequest("POST", `/api/admin/tenants/${tenantId}/extend-trial`, { days: Number(trialDays) })).json(),
+    onSuccess: (data) => { toast({ title: "Trial extended", description: data.message }); refresh(); },
+    onError: (error: any) => toast({ title: "Error", description: error.message, variant: "destructive" }),
+  });
+
+  const recordPayment = useMutation({
+    mutationFn: async () => (await apiRequest("POST", `/api/admin/tenants/${tenantId}/manual-payment`, {
+      plan: payPlan, billingPeriod: period, amount: amount.trim(), currency: currency.trim().toUpperCase(), method, reference: reference.trim() || undefined,
+    })).json(),
+    onSuccess: (data) => {
+      toast({ title: "Payment recorded", description: data.message });
+      setAmount(""); setReference("");
+      refresh();
+    },
+    onError: (error: any) => toast({ title: "Error", description: error.message, variant: "destructive" }),
+  });
+
+  const amountValid = /^\d+(\.\d{1,2})?$/.test(amount.trim());
+
+  return (
+    <Card className="bg-card border-border" data-testid="card-billing-actions">
+      <CardHeader><CardTitle className="text-foreground">Billing actions</CardTitle></CardHeader>
+      <CardContent className="space-y-6 text-sm">
+        <div className="space-y-2">
+          <p className="font-medium text-foreground">Extend trial</p>
+          <p className="text-muted-foreground">
+            {plan === "free"
+              ? `Trial ${trialEndsAt ? `ends ${new Date(trialEndsAt).toLocaleDateString()}` : "has no end date"}. Extra days are added to whichever is later, today or the current end.`
+              : "Only available while the customer is on the free trial."}
+          </p>
+          <div className="flex gap-2 items-center">
+            <Select value={trialDays} onValueChange={setTrialDays} disabled={plan !== "free"}>
+              <SelectTrigger className="w-[140px] bg-card border-border text-foreground" data-testid="select-trial-days"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {["7", "14", "30", "60", "90"].map((d) => <SelectItem key={d} value={d}>{d} days</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Button variant="outline" onClick={() => extendTrial.mutate()} disabled={plan !== "free" || extendTrial.isPending} data-testid="button-extend-trial">
+              {extendTrial.isPending ? "Extending…" : "Extend trial"}
+            </Button>
+          </div>
+        </div>
+
+        <Separator />
+
+        <div className="space-y-3">
+          <p className="font-medium text-foreground">Record a payment received outside online checkout</p>
+          <p className="text-muted-foreground">
+            Moves the customer to the plan and extends paid time by one month or year
+            {plan !== "free" && subscriptionEndDate ? ` from ${new Date(subscriptionEndDate) > new Date() ? `the current end (${new Date(subscriptionEndDate).toLocaleDateString()})` : "today"}` : " from today"}.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <Select value={payPlan} onValueChange={(v) => setPayPlan(v as "starter" | "professional")}>
+              <SelectTrigger className="bg-card border-border text-foreground" data-testid="select-payment-plan"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="starter">Starter</SelectItem>
+                <SelectItem value="professional">Pro</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={period} onValueChange={(v) => setPeriod(v as "monthly" | "yearly")}>
+              <SelectTrigger className="bg-card border-border text-foreground"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="monthly">1 month</SelectItem>
+                <SelectItem value="yearly">1 year</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={method} onValueChange={setMethod}>
+              <SelectTrigger className="bg-card border-border text-foreground"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {PAYMENT_METHODS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Input value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount, e.g. 95.88" inputMode="decimal" className="bg-card border-border text-foreground" data-testid="input-payment-amount" />
+            <Input value={currency} onChange={(e) => setCurrency(e.target.value)} placeholder="USD" maxLength={3} className="bg-card border-border text-foreground" />
+            <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Reference (optional)" className="bg-card border-border text-foreground" />
+          </div>
+          <Button onClick={() => recordPayment.mutate()} disabled={!amountValid || currency.trim().length !== 3 || recordPayment.isPending} data-testid="button-record-payment">
+            <DollarSign className="w-4 h-4 mr-1" /> {recordPayment.isPending ? "Recording…" : "Record payment"}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 const overviewSchema = z.object({
   name: z.string().min(1, "Name is required"),
   plan: z.enum(TENANT_PLANS),
@@ -52,10 +169,11 @@ interface Tenant {
   notes: string | null;
   trialEndsAt: string | null;
   subscriptionEndDate: string | null;
+  claimApprovedAt: string | null;
   lastSyncAt: string | null;
   domains: Array<{ id: string; hostname: string; isPrimary: boolean; isSubdomain: boolean; sslStatus: string | null; verifiedAt: string | null }>;
-  users: Array<{ id: string; email: string; firstName: string; lastName: string; isActive?: boolean }>;
-  profile: { id: string; openalexId: string | null } | null;
+  users: Array<{ id: string; email: string; firstName: string; lastName: string; isActive?: boolean; emailVerifiedAt?: string | null }>;
+  profile: { id: string; openalexId: string | null; currentAffiliation?: string | null } | null;
 }
 
 interface CurrentUser {
@@ -185,6 +303,19 @@ export default function CustomerDetail() {
       toast({ title: "Success", description: data.message });
       setStatusReason("");
       queryClient.invalidateQueries({ queryKey: ["/api/admin/tenants", tenantId] });
+    },
+    onError: (error: any) => toast({ title: "Error", description: error.message, variant: "destructive" }),
+  });
+
+  const claimMutation = useMutation({
+    mutationFn: async (action: "approve-claim" | "revoke-claim") => {
+      const response = await apiRequest("POST", `/api/admin/tenants/${tenantId}/${action}`);
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({ title: "Success", description: data.message });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/tenants", tenantId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/tenants"] });
     },
     onError: (error: any) => toast({ title: "Error", description: error.message, variant: "destructive" }),
   });
@@ -343,6 +474,54 @@ export default function CustomerDetail() {
             </TabsList>
 
             <TabsContent value="overview" className="space-y-6 mt-4">
+              {tenant && (
+                <Card className={`bg-card ${tenant.claimApprovedAt ? "border-border" : "border-orange-400"}`} data-testid="card-ownership-review">
+                  <CardHeader>
+                    <CardTitle className="text-foreground">
+                      Ownership review {tenant.claimApprovedAt
+                        ? <Badge className="ml-2 bg-green-500/20 text-green-600">Approved</Badge>
+                        : <Badge className="ml-2 bg-orange-500/20 text-orange-700">Awaiting review</Badge>}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3 text-sm">
+                    <p className="text-muted-foreground">
+                      The public site stays offline until the claim is approved. Check that the account holder plausibly
+                      is this researcher (institutional email, affiliation, ORCID) before approving.
+                    </p>
+                    <div>
+                      <span className="text-muted-foreground">Claimed author: </span>
+                      {tenant.profile?.openalexId ? (
+                        <a href={`https://openalex.org/authors/${tenant.profile.openalexId}`} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+                          {tenant.profile.openalexId}
+                        </a>
+                      ) : <span>none yet</span>}
+                      {tenant.profile?.currentAffiliation && <span className="text-muted-foreground"> · {tenant.profile.currentAffiliation}</span>}
+                    </div>
+                    <ul className="space-y-1">
+                      {tenant.users.map((u) => (
+                        <li key={u.id}>
+                          {u.firstName} {u.lastName} &lt;{u.email}&gt;{" "}
+                          {u.emailVerifiedAt
+                            ? <Badge className="bg-green-500/20 text-green-600">email verified</Badge>
+                            : <Badge className="bg-yellow-500/20 text-yellow-700">email not verified</Badge>}
+                        </li>
+                      ))}
+                      {tenant.users.length === 0 && <li className="text-muted-foreground">No user account linked yet.</li>}
+                    </ul>
+                    <div className="flex gap-2">
+                      {tenant.claimApprovedAt ? (
+                        <Button variant="outline" onClick={() => claimMutation.mutate("revoke-claim")} disabled={claimMutation.isPending} data-testid="button-revoke-claim">
+                          Revoke approval
+                        </Button>
+                      ) : (
+                        <Button onClick={() => claimMutation.mutate("approve-claim")} disabled={claimMutation.isPending || !tenant.users.some((u) => u.emailVerifiedAt)} data-testid="button-approve-claim">
+                          Approve claim
+                        </Button>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
               <Card className="bg-card border-border">
                 <CardHeader><CardTitle className="text-foreground">Customer Details</CardTitle></CardHeader>
                 <CardContent>
@@ -541,6 +720,7 @@ export default function CustomerDetail() {
             </TabsContent>
 
             <TabsContent value="billing" className="space-y-6 mt-4">
+              {tenant && <BillingActions tenantId={tenantId!} plan={tenant.plan} trialEndsAt={tenant.trialEndsAt} subscriptionEndDate={tenant.subscriptionEndDate} />}
               <Card className="bg-card border-border">
                 <CardHeader><CardTitle className="text-foreground flex items-center gap-2"><DollarSign className="w-5 h-5" />Payment History</CardTitle></CardHeader>
                 <CardContent className="space-y-2">

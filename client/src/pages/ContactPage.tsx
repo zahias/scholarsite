@@ -14,15 +14,30 @@ import { ArrowLeft, Send, Building2, Users, ArrowRight } from "lucide-react";
 import GlobalNav from "@/components/GlobalNav";
 import SEO from "@/components/SEO";
 
-const contactFormSchema = z.object({
+const baseContactSchema = z.object({
   fullName: z.string().min(2, "Name must be at least 2 characters"),
   email: z.string().email("Please enter a valid email address"),
-  institutionName: z.string().min(2, "Institution name is required"),
-  teamSize: z.string().min(1, "Please indicate team size"),
+  institutionName: z.string(),
+  teamSize: z.string(),
   message: z.string().min(10, "Please describe your needs (at least 10 characters)"),
 });
 
-type ContactFormData = z.infer<typeof contactFormSchema>;
+type ContactFormData = z.infer<typeof baseContactSchema>;
+
+// Individual researchers asking for help (plan changes, cancellations,
+// OpenAlex fixes) were previously forced through the institution-sales form,
+// which required an institution name and team size. `?topic=support` shows a
+// plain help form instead; institution fields are only required for sales.
+const buildContactSchema = (isSupport: boolean) =>
+  baseContactSchema.superRefine((data, ctx) => {
+    if (isSupport) return;
+    if (data.institutionName.trim().length < 2) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["institutionName"], message: "Institution name is required" });
+    }
+    if (data.teamSize.trim().length < 1) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["teamSize"], message: "Please indicate team size" });
+    }
+  });
 
 const inputStyle: React.CSSProperties = {
   width: "100%", padding: "11px 14px", fontSize: 14, fontFamily: "inherit",
@@ -34,13 +49,16 @@ export default function ContactPage() {
   const [, navigate] = useLocation();
   const { toast } = useToast();
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const isSupport =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("topic") === "support";
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
 
   const form = useForm<ContactFormData>({
-    resolver: zodResolver(contactFormSchema),
+    resolver: zodResolver(buildContactSchema(isSupport)),
     defaultValues: {
       fullName: "",
       email: "",
@@ -55,7 +73,7 @@ export default function ContactPage() {
       const response = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...data, planInterest: "institution" }),
+        body: JSON.stringify({ ...data, planInterest: isSupport ? "support" : "institution" }),
       });
       if (!response.ok) throw new Error("Failed to submit inquiry");
       return response.json();
@@ -101,8 +119,8 @@ export default function ContactPage() {
   return (
     <div className="public-page">
       <SEO
-        title="Enterprise & Institutions — Scholar.name"
-        description="Bring Scholar.name to your entire department or institution. Contact us for group and enterprise pricing."
+        title={isSupport ? "Contact Support — Scholar.name" : "Enterprise & Institutions — Scholar.name"}
+        description={isSupport ? "Get help with your Scholar.name account, plan, or portfolio." : "Bring Scholar.name to your entire department or institution. Contact us for group and enterprise pricing."}
         url="https://scholar.name/contact"
         type="website"
       />
@@ -122,13 +140,28 @@ export default function ContactPage() {
 
         <div className="public-wide-split">
           <div>
+            {isSupport ? (
+              <div className="mb-10">
+                <h1 className="text-3xl sm:text-5xl font-bold mb-5 leading-tight">How can we help?</h1>
+                <p className="text-lg text-muted-foreground public-text-measure">
+                  Questions about your account, plan, cancellation, or publications? Send us a message and we'll reply by email, usually within 1-2 business days.
+                </p>
+                <p className="text-sm text-muted-foreground mt-4">
+                  Buying for a department?{" "}
+                  <a href="/contact" className="underline font-medium">See institution plans →</a>
+                </p>
+              </div>
+            ) : (
+            <>
             <div className="scholar-nudge flex items-center gap-3 mb-8 p-4 rounded-xl">
               <ArrowRight className="w-5 h-5 flex-shrink-0" />
               <p className="text-sm">
                 <strong>Signing up as an individual researcher?</strong>{" "}
                 <Link href="/signup" className="underline font-medium">
                   Create your portfolio directly →
-                </Link>
+                </Link>{" "}
+                Need help with an existing account?{" "}
+                <a href="/contact?topic=support" className="underline font-medium">Contact support →</a>
               </p>
             </div>
 
@@ -156,13 +189,17 @@ export default function ContactPage() {
                 </div>
               ))}
             </div>
+            </>
+            )}
           </div>
 
         <Card className="public-card">
           <CardHeader>
-            <CardTitle>Tell us about your institution</CardTitle>
+            <CardTitle>{isSupport ? "Send us a message" : "Tell us about your institution"}</CardTitle>
             <CardDescription>
-              We'll follow up within 1-2 business days with pricing and next steps.
+              {isSupport
+                ? "Use the email address on your Scholar.name account so we can find it."
+                : "We'll follow up within 1-2 business days with pricing and next steps."}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -187,7 +224,7 @@ export default function ContactPage() {
                     name="email"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel htmlFor="email">Work Email *</FormLabel>
+                        <FormLabel htmlFor="email">{isSupport ? "Email" : "Work Email"} *</FormLabel>
                         <FormControl>
                           <Input id="email" autoComplete="email" placeholder="jane@university.edu" type="email" {...field} data-testid="input-email" />
                         </FormControl>
@@ -197,6 +234,7 @@ export default function ContactPage() {
                   />
                 </div>
 
+                {!isSupport && (
                 <div className="grid md:grid-cols-2 gap-6">
                   <FormField
                     control={form.control}
@@ -225,17 +263,18 @@ export default function ContactPage() {
                     )}
                   />
                 </div>
+                )}
 
                 <FormField
                   control={form.control}
                   name="message"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel htmlFor="message">Tell us about your needs *</FormLabel>
+                      <FormLabel htmlFor="message">{isSupport ? "Your message" : "Tell us about your needs"} *</FormLabel>
                       <FormControl>
                         <Textarea
                           id="message"
-                          placeholder="Describe your use case, integration needs, timeline, or any questions..."
+                          placeholder={isSupport ? "What do you need help with? Include your portfolio address if you have one." : "Describe your use case, integration needs, timeline, or any questions..."}
                           className="min-h-[100px]"
                           {...field}
                           data-testid="textarea-message"

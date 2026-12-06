@@ -107,7 +107,7 @@ export default function FaqPage() {
                 <p className="text-[15px] text-white/65 mb-6">We're happy to help.</p>
                 <div className="flex gap-2.5 justify-center flex-wrap">
                   <button
-                    onClick={() => { window.scrollTo(0, 0); navigate("/contact"); }}
+                    onClick={() => { window.scrollTo(0, 0); navigate("/contact?topic=support"); }}
                     className="px-[22px] py-2.5 bg-white/10 text-white border border-white/[.18] rounded-[9px] text-sm font-semibold cursor-pointer"
                   >
                     Contact Us

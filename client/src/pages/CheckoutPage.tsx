@@ -79,7 +79,7 @@ export default function CheckoutPage() {
           <div className="bg-white rounded-[20px] border border-midnight/[.08] px-9 pt-10 pb-9 text-center">
             <h1 className="font-serif text-2xl font-medium text-midnight mb-2.5">Payment Coming Soon</h1>
             <p className="text-[15px] text-[#44474D] leading-relaxed mb-6">Online payment is being set up. Please contact us to get started.</p>
-            <button onClick={() => navigate("/contact")} className="px-6 py-2.5 bg-warm text-on-secondary-container border-none rounded-[9px] text-sm font-bold cursor-pointer">
+            <button onClick={() => navigate("/contact?topic=support")} className="px-6 py-2.5 bg-warm text-on-secondary-container border-none rounded-[9px] text-sm font-bold cursor-pointer">
               Contact Us
             </button>
           </div>
