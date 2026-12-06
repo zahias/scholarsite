@@ -151,7 +151,7 @@ function ResearcherProfileInner() {
             desktop: "Is this you? Claim this profile to make it yours — free to start.",
             mobile: "Is this you? Claim your profile.",
             action: "Claim This Profile",
-            onClick: () => navigate("/signup"),
+            onClick: () => navigate(`/signup?openalex=${encodeURIComponent(openalexId)}`),
           };
 
   // ── Main render ────────────────────────────────────────────────────────────
