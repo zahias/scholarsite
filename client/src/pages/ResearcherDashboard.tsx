@@ -88,6 +88,7 @@ interface TenantProfile {
   id: string;
   tenantId: string;
   openalexId: string | null;
+  linkedOpenalexIds?: string[] | null;
   displayName: string | null;
   title: string | null;
   currentPosition: string | null;
@@ -378,6 +379,79 @@ function AccountDataCard(styles: {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+// Extra OpenAlex author records merged into this profile.
+function LinkedRecordsEditor({ primaryId, linkedIds }: { primaryId: string; linkedIds: string[] }) {
+  const { toast } = useToast();
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const mutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const response = await fetch("/api/researcher/linked-openalex-ids", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ ids }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || "Couldn't update linked records");
+      return data as { linkedOpenalexIds: string[] };
+    },
+    onSuccess: () => {
+      setDraft("");
+      setError(null);
+      toast({ title: "Linked records updated", description: "Your publications are being refreshed. This can take a minute." });
+      queryClient.invalidateQueries({ queryKey: ["/api/researcher/my-tenant"] });
+    },
+    onError: (err: Error) => setError(err.message),
+  });
+
+  const add = () => {
+    const value = draft.trim();
+    if (!value) return;
+    mutation.mutate([...linkedIds, value]);
+  };
+
+  return (
+    <div style={{ marginTop: 12 }} data-testid="linked-records">
+      <p style={{ fontSize: 13, color: "#44474D", margin: "0 0 8px" }}>
+        Missing papers? OpenAlex sometimes splits one person into several records. Find the other record with the
+        search on the <a href="https://scholar.name/" target="_blank" rel="noopener noreferrer" style={{ color: "#2563EB" }}>Scholar.name homepage</a>,
+        copy the ID at the end of its link (like A5012345678) and add it here. Its papers are merged into your portfolio.
+      </p>
+      {linkedIds.length > 0 && (
+        <ul style={{ listStyle: "none", padding: 0, margin: "0 0 8px", display: "flex", flexDirection: "column", gap: 6 }}>
+          {linkedIds.map((id) => (
+            <li key={id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: "#F8F9FA", borderRadius: 8, border: "1px solid rgba(11,31,58,.08)" }}>
+              <a href={`https://openalex.org/authors/${id}`} target="_blank" rel="noopener noreferrer" style={{ fontFamily: "monospace", fontSize: 12.5, color: "#0B1F3A", flex: 1 }}>{id}</a>
+              <button type="button" disabled={mutation.isPending} onClick={() => mutation.mutate(linkedIds.filter((x) => x !== id))}
+                style={{ fontSize: 12.5, color: "#DC2626", background: "none", border: "none", cursor: "pointer", padding: 0 }}
+                aria-label={`Remove linked record ${id}`}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {linkedIds.length < 5 && (
+        <div style={{ display: "flex", gap: 8 }}>
+          <input value={draft} onChange={(e) => { setDraft(e.target.value); setError(null); }} placeholder="A5012345678 or openalex.org link"
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
+            aria-label={`Add another OpenAlex record to ${primaryId}`}
+            style={{ flex: 1, minWidth: 0, padding: "8px 12px", fontSize: 13.5, border: "1px solid rgba(11,31,58,.14)", borderRadius: 8, outline: "none" }}
+            data-testid="input-linked-record" />
+          <button type="button" onClick={add} disabled={!draft.trim() || mutation.isPending}
+            style={{ fontSize: 13, fontWeight: 600, color: "#fff", background: "#0B1F3A", border: "none", borderRadius: 7, padding: "8px 14px", cursor: "pointer", opacity: !draft.trim() || mutation.isPending ? 0.5 : 1 }}
+            data-testid="button-add-linked-record">
+            {mutation.isPending ? "Saving…" : "Add record"}
+          </button>
+        </div>
+      )}
+      {error && <p role="alert" style={{ fontSize: 12.5, color: "#DC2626", margin: "6px 0 0" }}>{error}</p>}
     </div>
   );
 }
@@ -2589,6 +2663,9 @@ export default function ResearcherDashboard() {
                       <span style={{ ...chip(), fontFamily: "monospace", fontSize: 11.5 }}>{profile?.openalexId || "Not connected"}</span>
                       <span style={{ fontSize: 13, color: "#75777E" }}>To change your OpenAlex profile, <a href="https://scholar.name/contact?topic=support" style={{ color: "#2563EB", textDecoration: "underline" }}>contact support</a></span>
                     </div>
+                    {profile?.openalexId && (
+                      <LinkedRecordsEditor primaryId={profile.openalexId} linkedIds={profile.linkedOpenalexIds ?? []} />
+                    )}
                   </div>
                 </div>
               </div>

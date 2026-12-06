@@ -235,6 +235,7 @@ export async function runMigrations(): Promise<void> {
     await run("researcher_profiles.current_affiliation", `ALTER TABLE "researcher_profiles" ADD COLUMN IF NOT EXISTS "current_affiliation" text;`);
     await run("researcher_profiles.tenant_id", `ALTER TABLE "researcher_profiles" ADD COLUMN IF NOT EXISTS "tenant_id" varchar REFERENCES "tenants"("id");`);
     await run("researcher_profiles.profile_image_url", `ALTER TABLE "researcher_profiles" ADD COLUMN IF NOT EXISTS "profile_image_url" varchar;`);
+    await run("researcher_profiles.linked_openalex_ids", `ALTER TABLE "researcher_profiles" ADD COLUMN IF NOT EXISTS "linked_openalex_ids" jsonb;`);
     await run("researcher_profiles.current_position", `ALTER TABLE "researcher_profiles" ADD COLUMN IF NOT EXISTS "current_position" text;`);
     await run("researcher_profiles.current_affiliation_url", `ALTER TABLE "researcher_profiles" ADD COLUMN IF NOT EXISTS "current_affiliation_url" varchar;`);
     await run("researcher_profiles.current_affiliation_start_date", `ALTER TABLE "researcher_profiles" ADD COLUMN IF NOT EXISTS "current_affiliation_start_date" date;`);

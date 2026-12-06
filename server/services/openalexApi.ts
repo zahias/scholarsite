@@ -148,8 +148,13 @@ export class OpenAlexService {
     return await response.json() as OpenAlexResearcher;
   }
 
-  async getResearcherWorks(openalexId: string): Promise<OpenAlexWorksResponse> {
-    const cleanId = openalexId.startsWith('A') ? openalexId : `A${openalexId}`;
+  // Extra author IDs are OR-ed into one filter, so OpenAlex returns each work
+  // once even when several of the researcher's records are on it.
+  async getResearcherWorks(openalexId: string, linkedIds: string[] = []): Promise<OpenAlexWorksResponse> {
+    const cleanId = [openalexId, ...linkedIds]
+      .map((id) => (id.startsWith('A') ? id : `A${id}`))
+      .filter((id, index, all) => all.indexOf(id) === index)
+      .join('|');
     const fetchPage = async (page: number): Promise<OpenAlexWorksResponse> => {
       const query = new URLSearchParams({
         filter: `authorships.author.id:${cleanId}`,
@@ -209,7 +214,18 @@ export class OpenAlexService {
         throw error; // Re-throw other errors
       }
       
-      // Cache raw researcher data
+      const profile = await storage.getResearcherProfileByOpenalexId(openalexId).catch(() => undefined);
+      const linkedIds = (profile?.linkedOpenalexIds ?? []).filter((id) => id && id !== openalexId);
+      const linkedResearchers: OpenAlexResearcher[] = [];
+      for (const linkedId of linkedIds) {
+        try {
+          linkedResearchers.push(await this.getResearcher(linkedId));
+        } catch (error) {
+          console.warn(`Linked OpenAlex record ${linkedId} for ${openalexId} could not be fetched:`, error);
+        }
+      }
+
+      // Cache raw researcher data (merged totals are filled in after works load)
       await storage.upsertOpenalexData({
         openalexId,
         dataType: 'researcher',
@@ -253,7 +269,7 @@ export class OpenAlexService {
       // Fetch and process works/publications - handle 404 gracefully
       let worksResponse;
       try {
-        worksResponse = await this.getResearcherWorks(openalexId);
+        worksResponse = await this.getResearcherWorks(openalexId, linkedResearchers.map((r) => String(r.id).replace('https://openalex.org/', '')));
       } catch (error) {
         if (error instanceof Error && error.message.includes('404')) {
           console.log(`OpenAlex works for ${openalexId} not found (404) - skipping works sync`);
@@ -294,6 +310,25 @@ export class OpenAlexService {
         }
       }
 
+      // A complete fetch is authoritative: drop works that no longer belong
+      // (e.g. a linked record was removed, or OpenAlex reassigned a paper).
+      if (worksResponse.results.length > 0 && worksResponse.results.length >= worksResponse.meta.count) {
+        const removed = await storage.prunePublications(openalexId, worksResponse.results.map((work) => work.id));
+        if (removed > 0) console.log(`Removed ${removed} publications no longer attributed to ${openalexId}`);
+      }
+
+      // With linked records, the profile header should describe the merged
+      // set, not just the primary record.
+      if (linkedResearchers.length > 0) {
+        const merged = {
+          ...researcher,
+          works_count: worksResponse.meta.count,
+          cited_by_count: researcher.cited_by_count + linkedResearchers.reduce((sum, r) => sum + (r.cited_by_count || 0), 0),
+          linked_ids: linkedResearchers.map((r) => r.id),
+        };
+        await storage.upsertOpenalexData({ openalexId, dataType: 'researcher', data: merged });
+      }
+
       // Cache works data
       await storage.upsertOpenalexData({
         openalexId,
@@ -304,8 +339,8 @@ export class OpenAlexService {
       console.log(`Successfully synced data for researcher: ${openalexId}`);
       return {
         publicationsProcessed,
-        worksCount: researcher.works_count || 0,
-        citedByCount: researcher.cited_by_count || 0,
+        worksCount: linkedResearchers.length > 0 ? worksResponse.meta.count : researcher.works_count || 0,
+        citedByCount: researcher.cited_by_count + linkedResearchers.reduce((sum, r) => sum + (r.cited_by_count || 0), 0),
       };
     } catch (error) {
       console.error(`Error syncing researcher data for ${openalexId}:`, error);

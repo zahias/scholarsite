@@ -97,6 +97,8 @@ export interface IStorage {
   // Researcher profile operations
   getResearcherProfileByTenant(tenantId: string): Promise<ResearcherProfile | undefined>;
   getResearcherProfileByOpenalexId(openalexId: string): Promise<ResearcherProfile | undefined>;
+  getProfileLinkingOpenalexId(openalexId: string): Promise<ResearcherProfile | undefined>;
+  prunePublications(openalexId: string, keepWorkIds: string[]): Promise<number>;
   getAllPublicResearcherProfiles(): Promise<ResearcherProfile[]>;
   upsertResearcherProfile(profile: InsertResearcherProfile): Promise<ResearcherProfile>;
   updateResearcherProfile(id: string, updates: Partial<ResearcherProfile>): Promise<ResearcherProfile>;
@@ -489,6 +491,24 @@ export class DatabaseStorage implements IStorage {
       .from(researcherProfiles)
       .where(eq(researcherProfiles.openalexId, openalexId));
     return profile;
+  }
+
+  // Finds the profile that has merged this author ID in as an extra record.
+  async getProfileLinkingOpenalexId(openalexId: string): Promise<ResearcherProfile | undefined> {
+    const [profile] = await db
+      .select()
+      .from(researcherProfiles)
+      .where(sql`${researcherProfiles.linkedOpenalexIds} @> ${JSON.stringify([openalexId])}::jsonb`);
+    return profile;
+  }
+
+  // Removes publications a sync no longer returns (e.g. after unlinking a record).
+  async prunePublications(openalexId: string, keepWorkIds: string[]): Promise<number> {
+    if (keepWorkIds.length === 0) return 0;
+    const removed = await db.delete(publications)
+      .where(and(eq(publications.openalexId, openalexId), sql`${publications.workId} NOT IN (${sql.join(keepWorkIds.map((id) => sql`${id}`), sql`, `)})`))
+      .returning({ id: publications.id });
+    return removed.length;
   }
 
   async getAllPublicResearcherProfiles(): Promise<ResearcherProfile[]> {
@@ -1307,6 +1327,14 @@ class MemoryStorage {
   // Minimal methods used by the public routes. Other methods return safe defaults.
   async getResearcherProfileByOpenalexId(_openalexId: string) {
     return undefined;
+  }
+
+  async getProfileLinkingOpenalexId(_openalexId: string) {
+    return undefined;
+  }
+
+  async prunePublications(_openalexId: string, _keepWorkIds: string[]) {
+    return 0;
   }
 
   async getResearcherProfileByTenant(_tenantId: string) {

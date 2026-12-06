@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
-import { isAuthenticated } from "./auth";
+import { isAuthenticated, sendAdminAlertEmail } from "./auth";
 import { validateSubdomain } from "@shared/subdomain";
 import multer from "multer";
 import { Client as ObjectStorageClient } from "@replit/object-storage";
@@ -250,6 +250,86 @@ router.patch("/profile", isAuthenticated, async (req: Request, res: Response) =>
   } catch (error: unknown) {
     console.error("Error updating profile:", error);
     res.status(500).json({ message: "Failed to update profile" });
+  }
+});
+
+const linkedIdsSchema = z.object({
+  ids: z.array(z.string().trim()).max(5, "You can link up to 5 extra records."),
+});
+
+// OpenAlex sometimes splits one person into several author records. Let the
+// researcher merge extra records into their profile; works from all of them
+// are shown together after the next sync.
+router.put("/linked-openalex-ids", isAuthenticated, async (req: Request, res: Response) => {
+  try {
+    const user = await storage.getUser(req.session.userId!);
+    if (!user?.tenantId) {
+      return res.status(404).json({ message: "No portfolio found for this account" });
+    }
+    const profile = await storage.getResearcherProfileByTenant(user.tenantId);
+    if (!profile?.openalexId) {
+      return res.status(400).json({ message: "Connect your main OpenAlex profile first." });
+    }
+    const { ids: rawIds } = linkedIdsSchema.parse(req.body);
+    const ids: string[] = [];
+    for (const raw of rawIds) {
+      const match = raw.match(/(A\d{4,15})\s*$/i);
+      if (!match) {
+        return res.status(400).json({ message: `"${raw}" isn't an OpenAlex author ID (it looks like A5012345678).` });
+      }
+      const id = match[1].toUpperCase();
+      if (id === profile.openalexId || ids.includes(id)) continue;
+      const owner = await storage.getResearcherProfileByOpenalexId(id);
+      const linker = await storage.getProfileLinkingOpenalexId(id);
+      if ((owner && owner.tenantId !== user.tenantId) || (linker && linker.tenantId !== user.tenantId)) {
+        return res.status(409).json({ message: `${id} already belongs to another Scholar.name portfolio.` });
+      }
+      ids.push(id);
+    }
+
+    // Each new record must exist in OpenAlex.
+    const previous = profile.linkedOpenalexIds ?? [];
+    const added = ids.filter((id) => !previous.includes(id));
+    const addedNames: string[] = [];
+    for (const id of added) {
+      try {
+        const author = await openalexService.getResearcher(id);
+        addedNames.push(`${author.display_name} (${id}, ${author.works_count} works)`);
+      } catch {
+        return res.status(400).json({ message: `${id} wasn't found in OpenAlex.` });
+      }
+    }
+
+    await storage.updateTenantProfile(user.tenantId, { linkedOpenalexIds: ids } as any);
+
+    if (added.length > 0) {
+      const tenant = await storage.getTenant(user.tenantId);
+      if (tenant) {
+        await storage.updateTenant(tenant.id, {
+          notes: `[${new Date().toISOString().slice(0, 10)}] Researcher linked extra OpenAlex records: ${added.join(", ")}${tenant.notes ? `\n${tenant.notes}` : ""}`,
+        });
+      }
+      // Linking someone else's record is a way to borrow their papers, so the
+      // admin hears about every addition.
+      sendAdminAlertEmail(`Extra OpenAlex records linked by ${user.email}`, [
+        `${user.firstName || ""} ${user.lastName || ""} <${user.email}> (main record ${profile.openalexId}) linked:`,
+        ...addedNames,
+        "Check they're the same person; remove them from the customer's profile if not.",
+      ]).catch((err) => console.error("Linked-records alert email failed:", err));
+    }
+
+    // Refresh publications in the background so the merged list appears.
+    openalexService.syncResearcherData(profile.openalexId)
+      .then(() => storage.updateTenantProfile(user.tenantId!, { lastSyncedAt: new Date() }))
+      .catch((err) => console.error("Sync after linking records failed:", err));
+
+    return res.json({ linkedOpenalexIds: ids });
+  } catch (error: unknown) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: error.errors[0]?.message || "Invalid request" });
+    }
+    console.error("Error linking OpenAlex records:", error);
+    return res.status(500).json({ message: "Failed to update linked records" });
   }
 });
 

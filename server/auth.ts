@@ -281,6 +281,10 @@ router.post("/register", registerRateLimit, async (req: Request, res: Response) 
       if (claimedProfile && claimedProfile.tenantId) {
         return res.status(400).json({ message: "This researcher profile is already registered. Try logging in instead." });
       }
+      const linkingProfile = await storage.getProfileLinkingOpenalexId(validatedData.openalexId);
+      if (linkingProfile) {
+        return res.status(400).json({ message: "This researcher profile is already part of another portfolio. Try logging in instead." });
+      }
     }
 
     const passwordHash = await bcrypt.hash(validatedData.password, 12);

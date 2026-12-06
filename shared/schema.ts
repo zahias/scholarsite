@@ -109,6 +109,9 @@ export const researcherProfiles = pgTable("researcher_profiles", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   tenantId: varchar("tenant_id").references(() => tenants.id).notNull(),
   openalexId: varchar("openalex_id").unique(),
+  // Extra OpenAlex author records merged into this profile (OpenAlex sometimes
+  // splits one person across several IDs). Works are fetched for all of them.
+  linkedOpenalexIds: jsonb("linked_openalex_ids").$type<string[]>(),
   displayName: text("display_name"),
   title: text("title"),
   bio: text("bio"),
@@ -406,6 +409,7 @@ export const insertResearcherProfileSchema = createInsertSchema(researcherProfil
   id: true,
   createdAt: true,
   updatedAt: true,
+  linkedOpenalexIds: true,
 }).extend({
   openalexId: z.string().transform((val) => {
     // Ensure OpenAlex ID is properly formatted with capital A
