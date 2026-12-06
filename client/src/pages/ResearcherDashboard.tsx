@@ -8,6 +8,7 @@ import { ThemePreviewSwatch } from "@/components/ThemePreviewSwatch";
 import SectionEditor, { type SectionEditorHandle } from "@/components/SectionEditor";
 import { parseSectionContentForEditing, extractPlainTextPreview } from "@/lib/renderSectionContent";
 import { titleCaseName } from "@shared/formatName";
+import SiteAddressField, { type SiteAddressStatus } from "@/components/SiteAddressField";
 import {
   DndContext,
   closestCenter,
@@ -288,6 +289,97 @@ function SortableSectionRow({ section, chip, btnIcon, onEdit, onToggleVisibility
 }
 
 // ───── Component ─────
+
+// Lets the researcher rename their <name>.scholar.name address from Settings.
+function SiteAddressSettings({ hostname }: { hostname: string }) {
+  const { toast } = useToast();
+  const currentSubdomain = hostname.endsWith(".scholar.name") ? hostname.slice(0, -".scholar.name".length) : null;
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(currentSubdomain || "");
+  const [status, setStatus] = useState<SiteAddressStatus>("idle");
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const mutation = useMutation({
+    mutationFn: async (subdomain: string) => {
+      const response = await fetch("/api/researcher/subdomain", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ subdomain }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Couldn't change your address");
+      return data as { hostname: string; previousHostname: string | null };
+    },
+    onSuccess: (data) => {
+      setEditing(false);
+      toast({ title: "Site address updated", description: `Your portfolio is now at ${data.hostname}. The old address no longer works.` });
+      queryClient.invalidateQueries({ queryKey: ["/api/researcher/my-tenant"] });
+      // Signed in on the old address itself: that host no longer exists.
+      if (data.previousHostname && window.location.hostname === data.previousHostname) {
+        window.location.href = `https://${data.hostname}/dashboard`;
+      }
+    },
+    onError: (error: Error) => setServerError(error.message),
+  });
+
+  if (!currentSubdomain) {
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", background: "#F8F9FA", borderRadius: 9, border: "1px solid rgba(11,31,58,.08)" }}>
+        <Globe size={15} style={{ color: "#44474D", flexShrink: 0 }} />
+        <span style={{ fontSize: 14, fontWeight: 600, color: "#0B1F3A", flex: 1 }}>{hostname}</span>
+        <a href={`https://${hostname}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: "#2563EB", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 4 }}>
+          Visit Site <ExternalLink size={11} />
+        </a>
+      </div>
+    );
+  }
+
+  if (!editing) {
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", background: "#F8F9FA", borderRadius: 9, border: "1px solid rgba(11,31,58,.08)", flexWrap: "wrap" }}>
+        <Globe size={15} style={{ color: "#44474D", flexShrink: 0 }} />
+        <span style={{ fontSize: 14, fontWeight: 600, color: "#0B1F3A", flex: 1, wordBreak: "break-all" }}>{hostname}</span>
+        <button type="button" onClick={() => { setValue(currentSubdomain); setServerError(null); setEditing(true); }}
+          style={{ fontSize: 13, color: "#2563EB", background: "none", border: "none", cursor: "pointer", padding: 0, textDecoration: "underline" }}
+          data-testid="button-change-site-address">
+          Change
+        </button>
+        <a href={`https://${hostname}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: "#2563EB", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 4 }}>
+          Visit Site <ExternalLink size={11} />
+        </a>
+      </div>
+    );
+  }
+
+  const canSave = value !== currentSubdomain && (status === "available" || status === "error") && !mutation.isPending;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <SiteAddressField
+        label="New site address"
+        value={value}
+        onChange={(next) => { setValue(next); setServerError(null); }}
+        onStatusChange={setStatus}
+        currentSubdomain={currentSubdomain}
+        serverError={serverError}
+      />
+      <p style={{ fontSize: 12.5, color: "#75777E", margin: 0 }}>
+        Links and QR codes that use the old address will stop working.
+      </p>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="button" disabled={!canSave} onClick={() => mutation.mutate(value)}
+          style={{ fontSize: 13, fontWeight: 600, color: "#fff", background: "#0B1F3A", border: "none", borderRadius: 7, padding: "8px 14px", cursor: canSave ? "pointer" : "not-allowed", opacity: canSave ? 1 : 0.5 }}
+          data-testid="button-save-site-address">
+          {mutation.isPending ? "Saving…" : "Save address"}
+        </button>
+        <button type="button" onClick={() => setEditing(false)}
+          style={{ fontSize: 13, color: "#44474D", background: "none", border: "1px solid rgba(11,31,58,.14)", borderRadius: 7, padding: "8px 14px", cursor: "pointer" }}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function ResearcherDashboard() {
   const [, navigate] = useLocation();
@@ -2356,15 +2448,9 @@ export default function ResearcherDashboard() {
 
                   {/* Domain */}
                   <div style={{ paddingBottom: 18 }}>
-                    <p style={{ ...labelStyle, marginBottom: 8 }}>Your Domain</p>
+                    <p style={{ ...labelStyle, marginBottom: 8 }}>Your Site Address</p>
                     {primaryDomain ? (
-                      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", background: "#F8F9FA", borderRadius: 9, border: "1px solid rgba(11,31,58,.08)" }}>
-                        <Globe size={15} style={{ color: "#44474D", flexShrink: 0 }} />
-                        <span style={{ fontSize: 14, fontWeight: 600, color: "#0B1F3A", flex: 1 }}>{primaryDomain.hostname}</span>
-                        <a href={`https://${primaryDomain.hostname}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: "#2563EB", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 4 }}>
-                          Visit Site <ExternalLink size={11} />
-                        </a>
-                      </div>
+                      <SiteAddressSettings hostname={primaryDomain.hostname} />
                     ) : (
                       <p style={{ fontSize: 13.5, color: "#75777E" }}>Your domain will be assigned by the administrator</p>
                     )}

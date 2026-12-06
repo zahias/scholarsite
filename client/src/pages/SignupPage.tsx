@@ -11,6 +11,8 @@ import {
   ArrowLeft, ArrowRight, CheckCircle, Eye, EyeOff, Loader2, Search, BookOpen, ExternalLink,
 } from "lucide-react";
 import { PRICING } from "@shared/pricing";
+import { suggestSubdomain } from "@shared/subdomain";
+import SiteAddressField, { type SiteAddressStatus } from "@/components/SiteAddressField";
 
 // -- Schemas --
 const step1Schema = z.object({
@@ -89,7 +91,7 @@ function BenefitsPanel() {
             </div>
             <div>
               <div className="text-white font-semibold text-sm">Jane Smith, PhD</div>
-              <div className="text-white/55 text-xs">scholar.name/janesmith</div>
+              <div className="text-white/55 text-xs">jane-smith.scholar.name</div>
             </div>
           </div>
           <div className="grid grid-cols-3 gap-2 mb-3">
@@ -111,7 +113,7 @@ function BenefitsPanel() {
         <div className="flex flex-col gap-4">
           {[
             ["Auto-sync publications", "Linked to OpenAlex — checked monthly for newly indexed works."],
-            ["Institutional credibility", "A URL like scholar.name/you signals professionalism."],
+            ["Your own address", "A link like your-name.scholar.name for your email signature and CV."],
             ["Citation analytics", "Track your h-index, i10, and citation trends over time."],
             ["14-day free trial", `Full access, no credit card required. Starter from $${PRICING.starter.monthly}/mo after.`],
           ].map(([title, desc]) => (
@@ -154,6 +156,10 @@ export default function SignupPage() {
   const [showResults, setShowResults] = useState(false);
   const [selectedAuthor, setSelectedAuthor] = useState<AuthorSearchResult | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [siteAddress, setSiteAddress] = useState("");
+  const [siteAddressTouched, setSiteAddressTouched] = useState(false);
+  const [siteAddressStatus, setSiteAddressStatus] = useState<SiteAddressStatus>("idle");
+  const [siteAddressError, setSiteAddressError] = useState<string | null>(null);
   const searchRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
@@ -203,6 +209,14 @@ export default function SignupPage() {
     window.history.replaceState(null, "", "/signup");
   };
 
+  // Suggest an address from the name until the researcher edits it themselves.
+  const watchedFirstName = form.watch("firstName") ?? "";
+  const watchedLastName = form.watch("lastName") ?? "";
+  useEffect(() => {
+    if (siteAddressTouched) return;
+    setSiteAddress(suggestSubdomain(watchedFirstName, watchedLastName));
+  }, [watchedFirstName, watchedLastName, siteAddressTouched]);
+
   const passwordValue = form.watch("password") ?? "";
   const strengthLevel = passwordStrength(passwordValue);
 
@@ -240,10 +254,15 @@ export default function SignupPage() {
           firstName: data.firstName, lastName: data.lastName,
           email: data.email, password: data.password,
           openalexId: data.openalexId, affiliation: data.affiliation,
+          subdomain: siteAddress || undefined,
         }),
       });
       if (!response.ok) {
         const error = await response.json();
+        if (error.field === "subdomain") {
+          setSiteAddressError(error.message);
+          setStep(1);
+        }
         throw new Error(error.message || "Signup failed");
       }
       return response.json();
@@ -272,7 +291,13 @@ export default function SignupPage() {
   });
 
   const handleStep1Next = async () => {
-    const valid = await form.trigger();
+    const formValid = await form.trigger();
+    const siteAddressValid = siteAddress === "" || siteAddressStatus === "available" || siteAddressStatus === "error";
+    if (!siteAddressValid) {
+      if (siteAddressStatus === "checking") return;
+      document.querySelector<HTMLInputElement>('[data-testid="input-site-address"]')?.focus();
+    }
+    const valid = formValid && siteAddressValid;
     if (valid && claimId && selectedAuthor) {
       signupMutation.mutate({ ...form.getValues(), openalexId: selectedAuthor.id });
       return;
@@ -420,6 +445,19 @@ export default function SignupPage() {
                           <FormMessage />
                         </FormItem>
                       )} />
+                    </div>
+
+                    <div>
+                      <SiteAddressField
+                        value={siteAddress}
+                        onChange={(next) => { setSiteAddress(next); setSiteAddressTouched(true); setSiteAddressError(null); }}
+                        onStatusChange={setSiteAddressStatus}
+                        serverError={siteAddressError}
+                        inputClassName={inputClass}
+                      />
+                      {!siteAddress && (
+                        <p className="text-[12px] text-[#75777E] mt-1">Pick an address in Latin letters, for example your name in English.</p>
+                      )}
                     </div>
 
                     <FormField control={form.control} name="email" render={({ field }) => (

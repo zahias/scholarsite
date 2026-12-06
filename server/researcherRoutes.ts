@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { isAuthenticated } from "./auth";
+import { validateSubdomain } from "@shared/subdomain";
 import multer from "multer";
 import { Client as ObjectStorageClient } from "@replit/object-storage";
 import { storage } from "./storage";
@@ -248,6 +249,45 @@ router.patch("/profile", isAuthenticated, async (req: Request, res: Response) =>
   } catch (error: unknown) {
     console.error("Error updating profile:", error);
     res.status(500).json({ message: "Failed to update profile" });
+  }
+});
+
+// Change the researcher's <name>.scholar.name address. Custom (non-scholar.name)
+// domains are managed by an admin and aren't touched here.
+router.patch("/subdomain", isAuthenticated, async (req: Request, res: Response) => {
+  try {
+    const user = await storage.getUser(req.session.userId!);
+    if (!user?.tenantId) {
+      return res.status(404).json({ message: "No portfolio found for this account" });
+    }
+    const subdomain = String(req.body?.subdomain ?? "").trim().toLowerCase();
+    const error = validateSubdomain(subdomain);
+    if (error) {
+      return res.status(400).json({ message: error });
+    }
+    const hostname = `${subdomain}.scholar.name`;
+    const domainsList = await storage.getDomainsByTenant(user.tenantId);
+    const current = domainsList.find((d) => d.isSubdomain && d.hostname.endsWith(".scholar.name"));
+    if (current?.hostname === hostname) {
+      return res.json({ hostname });
+    }
+    if (!(await storage.isSubdomainAvailable(subdomain))) {
+      return res.status(409).json({ message: "That address is already taken." });
+    }
+    if (current) {
+      await storage.updateDomain(current.id, { hostname });
+    } else {
+      await storage.createDomain({
+        tenantId: user.tenantId,
+        hostname,
+        isPrimary: !domainsList.some((d) => d.isPrimary),
+        isSubdomain: true,
+      });
+    }
+    return res.json({ hostname, previousHostname: current?.hostname ?? null });
+  } catch (error: unknown) {
+    console.error("Error changing subdomain:", error);
+    return res.status(500).json({ message: "Failed to change your site address" });
   }
 });
 

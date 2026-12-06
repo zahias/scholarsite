@@ -7,6 +7,7 @@ import { OpenAlexService } from "./services/openalexApi";
 import { registerUserSchema, loginUserSchema, forgotPasswordSchema, resetPasswordSchema, type SafeUser, type UserRole } from "@shared/schema";
 import { z } from "zod";
 import { renderEmailHtml } from "./emailTemplates";
+import { validateSubdomain } from "@shared/subdomain";
 
 const router = Router();
 const openalexService = new OpenAlexService();
@@ -231,6 +232,22 @@ export async function getCurrentUser(req: Request): Promise<SafeUser | null> {
   return toSafeUser(user);
 }
 
+const subdomainCheckRateLimit = createIpRateLimit(60 * 1000, 40, "Subdomain check");
+
+// Live availability check for the site-address field on signup and settings.
+router.get("/subdomain-available", subdomainCheckRateLimit, async (req: Request, res: Response) => {
+  const subdomain = String(req.query.name ?? "").trim().toLowerCase();
+  const error = validateSubdomain(subdomain);
+  if (error) return res.json({ available: false, message: error });
+  try {
+    const available = await storage.isSubdomainAvailable(subdomain);
+    return res.json({ available, message: available ? null : "That address is already taken." });
+  } catch (err) {
+    console.error("[auth] Subdomain availability check failed:", err);
+    return res.status(500).json({ message: "Couldn't check that address right now." });
+  }
+});
+
 router.post("/register", registerRateLimit, async (req: Request, res: Response) => {
   try {
     const validatedData = registerUserSchema.parse(req.body);
@@ -252,6 +269,16 @@ router.post("/register", registerRateLimit, async (req: Request, res: Response) 
     const verificationToken = crypto.randomBytes(32).toString("hex");
     const verificationExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24h
 
+    if (validatedData.subdomain) {
+      const subdomainError = validateSubdomain(validatedData.subdomain);
+      if (subdomainError) {
+        return res.status(400).json({ message: `Site address: ${subdomainError}`, field: "subdomain" });
+      }
+      if (!(await storage.isSubdomainAvailable(validatedData.subdomain))) {
+        return res.status(409).json({ message: "That site address is already taken. Please choose another.", field: "subdomain" });
+      }
+    }
+
     const user = await storage.createUser({
       email: validatedData.email,
       passwordHash,
@@ -270,6 +297,7 @@ router.post("/register", registerRateLimit, async (req: Request, res: Response) 
     const tenant = await storage.createTrialTenant(user.id, validatedData.firstName, validatedData.lastName || "", validatedData.email, {
       openalexId: validatedData.openalexId,
       affiliation: validatedData.affiliation,
+      subdomain: validatedData.subdomain,
     });
 
     if (validatedData.openalexId) {

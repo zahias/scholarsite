@@ -290,6 +290,7 @@ export const registerUserSchema = z.object({
   lastName: z.string().min(1, "Last name is required"),
   openalexId: z.string().optional(),
   affiliation: z.string().optional(),
+  subdomain: z.string().trim().toLowerCase().optional(),
 });
 
 export const loginUserSchema = z.object({

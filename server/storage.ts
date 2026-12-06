@@ -53,6 +53,7 @@ import {
 import { db } from "./db";
 import { eq, desc, and, ne, inArray, asc, sql, gte, lte, count, countDistinct } from "drizzle-orm";
 import crypto from "crypto";
+import { slugifyForSubdomain, validateSubdomain } from "@shared/subdomain";
 
 function generateUUID(): string {
   return crypto.randomUUID();
@@ -201,7 +202,9 @@ export interface IStorage {
   createTrialTenant(userId: string, firstName: string, lastName: string, email: string, options?: {
     openalexId?: string;
     affiliation?: string;
+    subdomain?: string;
   }): Promise<Tenant>;
+  isSubdomainAvailable(subdomain: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -995,13 +998,33 @@ export class DatabaseStorage implements IStorage {
     return updated;
   }
 
+  async isSubdomainAvailable(subdomain: string): Promise<boolean> {
+    if (validateSubdomain(subdomain)) return false;
+    return !(await this.getDomainByHostname(`${subdomain}.scholar.name`));
+  }
+
+  // Picks the researcher's chosen address when it's free, otherwise the
+  // cleanest free version of their name (jane-smith, jane-smith-2, ...), and
+  // only falls back to a random suffix when nothing readable is left.
+  private async pickSubdomain(firstName: string, lastName: string, requested?: string): Promise<string> {
+    if (requested && await this.isSubdomainAvailable(requested)) return requested;
+    const base = slugifyForSubdomain(`${firstName} ${lastName}`).slice(0, 34).replace(/-+$/g, "");
+    if (base && !validateSubdomain(base)) {
+      if (await this.isSubdomainAvailable(base)) return base;
+      for (let n = 2; n <= 9; n++) {
+        const candidate = `${base}-${n}`;
+        if (await this.isSubdomainAvailable(candidate)) return candidate;
+      }
+    }
+    return `${base && base.length >= 3 ? base : "scholar"}-${crypto.randomBytes(3).toString("hex")}`;
+  }
+
   async createTrialTenant(userId: string, firstName: string, lastName: string, email: string, options?: {
     openalexId?: string;
     affiliation?: string;
+    subdomain?: string;
   }): Promise<Tenant> {
-    const base = `${firstName.toLowerCase().replace(/[^a-z0-9]/g, "")}${lastName ? `-${lastName.toLowerCase().replace(/[^a-z0-9]/g, "")}` : ""}`;
-    const uniqueSuffix = crypto.randomBytes(3).toString("hex");
-    const subdomain = `${base || "researcher"}-${uniqueSuffix}`.substring(0, 40);
+    const subdomain = await this.pickSubdomain(firstName, lastName, options?.subdomain);
 
     const trialEndsAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
 
@@ -1479,6 +1502,7 @@ class MemoryStorage {
   async setEmailVerificationToken(_userId: string, _token: string, _expiresAt: Date) { return; }
   async verifyEmailWithToken(_token: string) { return undefined; }
   async createTrialTenant(_userId: string, _firstName: string, _lastName: string, _email: string) { return {} as any; }
+  async isSubdomainAvailable(_subdomain: string) { return true; }
 }
 
 export const storage: IStorage = process.env.DATABASE_URL ? new DatabaseStorage() : new MemoryStorage();
