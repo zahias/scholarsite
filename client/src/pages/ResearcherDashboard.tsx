@@ -290,6 +290,98 @@ function SortableSectionRow({ section, chip, btnIcon, onEdit, onToggleVisibility
 
 // ───── Component ─────
 
+// Download-my-data and delete-my-account, as the Privacy Policy promises.
+function AccountDataCard(styles: {
+  cardStyle: React.CSSProperties; cardHeaderStyle: React.CSSProperties; cardTitleStyle: React.CSSProperties;
+  cardDescStyle: React.CSSProperties; cardBodyStyle: React.CSSProperties; inputStyle: React.CSSProperties; labelStyle: React.CSSProperties;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [password, setPassword] = useState("");
+  const [confirmText, setConfirmText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const deleteMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch("/api/researcher/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ password }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || "Couldn't delete your account");
+      return data;
+    },
+    onSuccess: () => {
+      try { localStorage.removeItem("pendingOpenalexConnect"); } catch { /* storage unavailable */ }
+      queryClient.clear();
+      window.location.href = "https://scholar.name/?account=deleted";
+    },
+    onError: (err: Error) => setError(err.message),
+  });
+
+  const canDelete = password.length > 0 && confirmText.trim().toUpperCase() === "DELETE" && !deleteMutation.isPending;
+
+  return (
+    <div style={styles.cardStyle} data-testid="card-account-data">
+      <div style={styles.cardHeaderStyle}>
+        <div style={styles.cardTitleStyle}><Download size={17} style={{ color: "#0B1F3A" }} /> Your data</div>
+        <div style={styles.cardDescStyle}>Download a copy of your data or delete your account</div>
+      </div>
+      <div style={{ ...styles.cardBodyStyle, display: "flex", flexDirection: "column", gap: 18 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 13.5, color: "#44474D", flex: 1, minWidth: 200 }}>
+            Your account details, profile, custom sections, publication choices and payment history, as a JSON file.
+          </span>
+          <a href="/api/researcher/export" download
+            style={{ fontSize: 13, fontWeight: 600, color: "#0B1F3A", border: "1px solid rgba(11,31,58,.18)", borderRadius: 7, padding: "8px 14px", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
+            data-testid="link-export-data">
+            <Download size={13} /> Download my data
+          </a>
+        </div>
+        <hr style={{ border: "none", borderTop: "1px solid rgba(11,31,58,.07)", margin: 0 }} />
+        <div>
+          <p style={{ ...styles.labelStyle, color: "#DC2626", marginBottom: 4 }}>Delete account</p>
+          <p style={{ fontSize: 13, color: "#75777E", margin: "0 0 10px" }}>
+            Permanently deletes your login, your portfolio, its address and your uploaded files. Your site stops working right away. This can't be undone.
+          </p>
+          {!confirming ? (
+            <button type="button" onClick={() => setConfirming(true)}
+              style={{ fontSize: 13, fontWeight: 600, color: "#DC2626", background: "none", border: "1px solid rgba(220,38,38,.4)", borderRadius: 7, padding: "8px 14px", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+              data-testid="button-start-delete-account">
+              <Trash2 size={13} /> Delete my account
+            </button>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: 14, borderRadius: 9, border: "1px solid rgba(220,38,38,.3)", background: "rgba(220,38,38,.04)" }}>
+              <div>
+                <label htmlFor="delete-password" style={styles.labelStyle}>Your password</label>
+                <input id="delete-password" type="password" autoComplete="current-password" value={password}
+                  onChange={(e) => { setPassword(e.target.value); setError(null); }} style={styles.inputStyle} />
+              </div>
+              <div>
+                <label htmlFor="delete-confirm" style={styles.labelStyle}>Type DELETE to confirm</label>
+                <input id="delete-confirm" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} style={styles.inputStyle} autoComplete="off" />
+              </div>
+              {error && <p role="alert" style={{ fontSize: 13, color: "#DC2626", margin: 0 }}>{error}</p>}
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="button" disabled={!canDelete} onClick={() => deleteMutation.mutate()}
+                  style={{ fontSize: 13, fontWeight: 600, color: "#fff", background: "#DC2626", border: "none", borderRadius: 7, padding: "8px 14px", cursor: canDelete ? "pointer" : "not-allowed", opacity: canDelete ? 1 : 0.5 }}
+                  data-testid="button-confirm-delete-account">
+                  {deleteMutation.isPending ? "Deleting…" : "Permanently delete"}
+                </button>
+                <button type="button" onClick={() => { setConfirming(false); setPassword(""); setConfirmText(""); setError(null); }}
+                  style={{ fontSize: 13, color: "#44474D", background: "none", border: "1px solid rgba(11,31,58,.14)", borderRadius: 7, padding: "8px 14px", cursor: "pointer" }}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Lets the researcher rename their <name>.scholar.name address from Settings.
 function SiteAddressSettings({ hostname }: { hostname: string }) {
   const { toast } = useToast();
@@ -2582,6 +2674,8 @@ export default function ResearcherDashboard() {
                   </div>
                 </div>
               </div>
+
+              <AccountDataCard cardStyle={cardStyle} cardHeaderStyle={cardHeaderStyle} cardTitleStyle={cardTitleStyle} cardDescStyle={cardDescStyle} cardBodyStyle={cardBodyStyle} inputStyle={inputStyle} labelStyle={labelStyle} />
             </div>
           )}
         </div>

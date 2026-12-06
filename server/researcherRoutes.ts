@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import bcrypt from "bcryptjs";
 import { isAuthenticated } from "./auth";
 import { validateSubdomain } from "@shared/subdomain";
 import multer from "multer";
@@ -968,6 +969,110 @@ router.get("/sync-logs", isAuthenticated, async (req: Request, res: Response) =>
   } catch (error: unknown) {
     console.error("Error getting sync logs:", error);
     res.status(500).json({ message: "Failed to get sync logs" });
+  }
+});
+
+// Download everything the researcher has put into their account, as JSON.
+// Publication metadata comes from OpenAlex and is public, so only the parts the
+// researcher controls (featured flags, uploaded PDFs) are included.
+router.get("/export", isAuthenticated, async (req: Request, res: Response) => {
+  try {
+    const user = await storage.getUser(req.session.userId!);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    const { passwordHash: _passwordHash, emailVerificationToken: _token, ...account } = user as any;
+    const tenant = user.tenantId ? await storage.getTenant(user.tenantId) : undefined;
+    const profile = user.tenantId ? await storage.getResearcherProfileByTenant(user.tenantId) : undefined;
+    const [domainsList, sections, pubs, payments] = await Promise.all([
+      user.tenantId ? storage.getDomainsByTenant(user.tenantId) : Promise.resolve([]),
+      profile ? storage.getProfileSections(profile.id) : Promise.resolve([]),
+      profile?.openalexId ? storage.getPublicationsByOpenalexId(profile.openalexId) : Promise.resolve([]),
+      user.tenantId ? storage.getPaymentsByTenant(user.tenantId).catch(() => []) : Promise.resolve([]),
+    ]);
+
+    const exportData = {
+      exportedAt: new Date().toISOString(),
+      account,
+      portfolio: tenant ? {
+        name: tenant.name,
+        plan: tenant.plan,
+        status: tenant.status,
+        trialEndsAt: tenant.trialEndsAt,
+        subscriptionEndDate: tenant.subscriptionEndDate,
+        createdAt: tenant.createdAt,
+        addresses: domainsList.map((d) => d.hostname),
+      } : null,
+      profile: profile ?? null,
+      customSections: sections,
+      publicationChoices: pubs
+        .filter((p: any) => p.isFeatured || p.pdfUrl)
+        .map((p: any) => ({ title: p.title, doi: p.doi, featured: !!p.isFeatured, uploadedPdf: p.pdfUrl || null })),
+      payments: (payments as any[]).map((p) => ({
+        orderNumber: p.orderNumber, amount: p.amount, currency: p.currency, status: p.status, plan: p.plan, createdAt: p.createdAt,
+      })),
+    };
+
+    const filename = `scholar-name-export-${new Date().toISOString().slice(0, 10)}.json`;
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("Cache-Control", "no-store");
+    return res.send(JSON.stringify(exportData, null, 2));
+  } catch (error: unknown) {
+    console.error("Error exporting account data:", error);
+    return res.status(500).json({ message: "Failed to export your data" });
+  }
+});
+
+const deleteAccountSchema = z.object({ password: z.string().min(1, "Enter your password to confirm") });
+
+// Permanently delete the researcher's account, portfolio and uploads.
+router.delete("/account", isAuthenticated, async (req: Request, res: Response) => {
+  try {
+    const { password } = deleteAccountSchema.parse(req.body);
+    const user = await storage.getUser(req.session.userId!);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+    if (user.role === "admin") {
+      return res.status(400).json({ message: "Admin accounts can't be deleted from here." });
+    }
+    const passwordOk = user.passwordHash !== "NEEDS_RESET" && await bcrypt.compare(password, user.passwordHash);
+    if (!passwordOk) {
+      return res.status(400).json({ message: "That password isn't right." });
+    }
+
+    if (user.tenantId) {
+      const tenantUsers = await storage.getUsersByTenant(user.tenantId);
+      const profile = await storage.getResearcherProfileByTenant(user.tenantId);
+      // A portfolio shared with other accounts (admin-created institutional
+      // setups) stays; only this person's login goes.
+      if (tenantUsers.length > 1) {
+        await storage.deleteUser(user.id);
+      } else {
+        const uploads: Array<string | null | undefined> = [profile?.profileImageUrl, profile?.cvUrl];
+        if (profile?.openalexId) {
+          const pubs = await storage.getPublicationsByOpenalexId(profile.openalexId).catch(() => []);
+          uploads.push(...pubs.map((p: any) => p.pdfUrl));
+        }
+        await storage.deleteTenant(user.tenantId);
+        await Promise.all(uploads.map((url) => deleteLocalFileFromUrl(url).catch(() => undefined)));
+      }
+    } else {
+      await storage.deleteUser(user.id);
+    }
+
+    console.log(`[account] User ${user.id} deleted their account`);
+    req.session.destroy(() => {
+      res.clearCookie("connect.sid");
+      res.json({ message: "Your account has been deleted." });
+    });
+  } catch (error: unknown) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: error.errors[0]?.message || "Invalid request" });
+    }
+    console.error("Error deleting account:", error);
+    return res.status(500).json({ message: "Failed to delete your account" });
   }
 });
 
