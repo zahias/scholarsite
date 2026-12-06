@@ -588,7 +588,7 @@ export default function SignupPage() {
                   {!selectedAuthor && (
                     <button type="button" onClick={handleStep2Next} disabled={signupMutation.isPending}
                       className="bg-transparent border-none text-[13px] text-[#75777E] cursor-pointer py-2 text-center">
-                      Skip — I'll add this later
+                      Not in OpenAlex? Skip, and add your publications by DOI or by hand
                     </button>
                   )}
                 </div>

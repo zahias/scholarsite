@@ -1178,6 +1178,7 @@ router.get("/export", isAuthenticated, async (req: Request, res: Response) => {
       profile?.openalexId ? storage.getPublicationsByOpenalexId(profile.openalexId) : Promise.resolve([]),
       user.tenantId ? storage.getPaymentsByTenant(user.tenantId).catch(() => []) : Promise.resolve([]),
     ]);
+    const addedPublications = profile ? await storage.getManualPublications(profile.id).catch(() => []) : [];
 
     const exportData = {
       exportedAt: new Date().toISOString(),
@@ -1193,6 +1194,7 @@ router.get("/export", isAuthenticated, async (req: Request, res: Response) => {
       } : null,
       profile: profile ?? null,
       customSections: sections,
+      addedPublications,
       publicationChoices: pubs
         .filter((p: any) => p.isFeatured || p.pdfUrl)
         .map((p: any) => ({ title: p.title, doi: p.doi, featured: !!p.isFeatured, uploadedPdf: p.pdfUrl || null })),
