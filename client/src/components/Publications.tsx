@@ -14,9 +14,16 @@ import { useState, useMemo } from "react";
 interface PublicationsProps {
   openalexId: string;
   inline?: boolean;
+  // Already-loaded profile data; used as-is for portfolios without an OpenAlex ID.
+  fallbackData?: any;
 }
 
-export default function Publications({ openalexId, inline = false }: PublicationsProps) {
+// Synced DOIs are stored as full https://doi.org/... links; bare DOIs get the prefix.
+function doiHref(doi: string): string {
+  return /^https?:\/\//i.test(doi) ? doi : `https://doi.org/${doi}`;
+}
+
+export default function Publications({ openalexId, inline = false, fallbackData }: PublicationsProps) {
   const [searchTerm, setSearchTerm] = useState("");
   // Citations-first puts a researcher's most-impactful work at the top by
   // default instead of whatever was published most recently (which is often
@@ -86,7 +93,7 @@ export default function Publications({ openalexId, inline = false }: Publication
     </Dialog>
   );
 
-  const { data: researcherData, isLoading } = useQuery<{
+  const { data: fetchedData, isLoading: isFetching } = useQuery<{
     profile: any;
     researcher: any;
     topics: any[];
@@ -96,7 +103,10 @@ export default function Publications({ openalexId, inline = false }: Publication
   } | null>({
     queryKey: [`/api/researcher/${openalexId}/data`],
     retry: false,
+    enabled: !!openalexId,
   });
+  const researcherData: typeof fetchedData = fetchedData ?? (openalexId ? undefined : fallbackData);
+  const isLoading = !!openalexId && isFetching;
 
   const publications = researcherData?.publications || [];
 
@@ -259,7 +269,7 @@ export default function Publications({ openalexId, inline = false }: Publication
                   </div>
                   {pub.doi && (
                     <a
-                      href={`https://doi.org/${pub.doi}`}
+                      href={doiHref(pub.doi)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center text-xs text-primary hover:underline mt-2"
@@ -505,7 +515,7 @@ export default function Publications({ openalexId, inline = false }: Publication
                     )}
                     {publication.doi && (
                       <a
-                        href={`https://doi.org/${publication.doi}`}
+                        href={doiHref(publication.doi)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-primary hover:text-primary/80 text-sm font-medium"
@@ -562,7 +572,7 @@ export default function Publications({ openalexId, inline = false }: Publication
               </Button>
             )
           )}
-          <ExportBibliographyDialog />
+          {openalexId && <ExportBibliographyDialog />}
         </div>
       )}
     </>

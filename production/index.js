@@ -80591,6 +80591,7 @@ __export(schema_exports, {
   insertTenantSchema: () => insertTenantSchema,
   insertThemeSchema: () => insertThemeSchema,
   loginUserSchema: () => loginUserSchema,
+  manualPublications: () => manualPublications,
   openalexData: () => openalexData,
   passwordResetTokens: () => passwordResetTokens,
   payments: () => payments,
@@ -91348,6 +91349,18 @@ var researchTopics = pgTable("research_topics", {
   value: varchar("value")
   // topic share value
 });
+var manualPublications = pgTable("manual_publications", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  profileId: varchar("profile_id").references(() => researcherProfiles.id).notNull(),
+  title: text("title").notNull(),
+  authorNames: text("author_names"),
+  journal: text("journal"),
+  publicationYear: integer("publication_year"),
+  doi: varchar("doi"),
+  url: varchar("url"),
+  publicationType: varchar("publication_type"),
+  createdAt: timestamp("created_at").defaultNow()
+});
 var publications = pgTable("publications", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   openalexId: varchar("openalex_id").notNull(),
@@ -91982,6 +91995,7 @@ var DatabaseStorage = class {
       const [profile] = await tx.select().from(researcherProfiles).where(eq(researcherProfiles.tenantId, id));
       if (profile) {
         await tx.delete(profileSections).where(eq(profileSections.profileId, profile.id));
+        await tx.delete(manualPublications).where(eq(manualPublications.profileId, profile.id));
         await tx.delete(profileAnalytics).where(eq(profileAnalytics.profileId, profile.id));
         await tx.delete(profileAnalyticsDaily).where(eq(profileAnalyticsDaily.profileId, profile.id));
         await tx.delete(syncLogs).where(eq(syncLogs.profileId, profile.id));
@@ -92159,6 +92173,17 @@ var DatabaseStorage = class {
   async getResearcherProfileByOpenalexId(openalexId) {
     const [profile] = await db.select().from(researcherProfiles).where(eq(researcherProfiles.openalexId, openalexId));
     return profile;
+  }
+  async getManualPublications(profileId) {
+    return db.select().from(manualPublications).where(eq(manualPublications.profileId, profileId)).orderBy(desc(manualPublications.publicationYear), desc(manualPublications.createdAt));
+  }
+  async createManualPublication(pub) {
+    const [created] = await db.insert(manualPublications).values(pub).returning();
+    return created;
+  }
+  async deleteManualPublication(id, profileId) {
+    const removed = await db.delete(manualPublications).where(and(eq(manualPublications.id, id), eq(manualPublications.profileId, profileId))).returning({ id: manualPublications.id });
+    return removed.length > 0;
   }
   // Finds the profile that has merged this author ID in as an extra record.
   async getProfileLinkingOpenalexId(openalexId) {
@@ -92704,6 +92729,15 @@ var MemoryStorage = class {
   }
   async getProfileLinkingOpenalexId(_openalexId) {
     return void 0;
+  }
+  async getManualPublications(_profileId) {
+    return [];
+  }
+  async createManualPublication(_pub) {
+    return {};
+  }
+  async deleteManualPublication(_id, _profileId) {
+    return false;
   }
   async prunePublications(_openalexId, _keepWorkIds) {
     return 0;
@@ -109992,6 +110026,83 @@ var tenantRoutes_default = router3;
 
 // server/researcherRoutes.ts
 var import_express4 = __toESM(require_express2(), 1);
+
+// server/manualPublications.ts
+function manualToPublication(pub) {
+  return {
+    id: pub.id,
+    openalexId: null,
+    workId: null,
+    title: pub.title,
+    authorNames: pub.authorNames,
+    journal: pub.journal,
+    publicationYear: pub.publicationYear,
+    citationCount: 0,
+    topics: null,
+    doi: pub.doi ? `https://doi.org/${pub.doi}` : null,
+    url: pub.url,
+    isOpenAccess: false,
+    publicationType: pub.publicationType,
+    isReviewArticle: false,
+    isFeatured: false,
+    pdfUrl: null,
+    isManual: true
+  };
+}
+function normalizeDoi(value) {
+  const trimmed = value.trim().replace(/^doi:\s*/i, "").replace(/^https?:\/\/(dx\.)?doi\.org\//i, "");
+  return /^10\.\d{4,9}\/\S+$/.test(trimmed) ? trimmed.toLowerCase() : null;
+}
+function withOpenAlexKey(url2) {
+  const apiKey = process.env.OPENALEX_API_KEY;
+  return apiKey ? `${url2}${url2.includes("?") ? "&" : "?"}api_key=${encodeURIComponent(apiKey)}` : url2;
+}
+async function lookupDoi(doi) {
+  try {
+    const response = await fetch2(withOpenAlexKey(`https://api.openalex.org/works/doi:${encodeURIComponent(doi)}`), {
+      signal: AbortSignal.timeout(1e4)
+    });
+    if (response.ok) {
+      const work = await response.json();
+      if (work?.title) {
+        return {
+          title: work.title,
+          authorNames: (work.authorships ?? []).map((a) => a?.author?.display_name).filter(Boolean).join(", ") || null,
+          journal: work.primary_location?.source?.display_name || null,
+          publicationYear: work.publication_year || null,
+          publicationType: work.type ? String(work.type).split("/").pop() || null : null
+        };
+      }
+    }
+  } catch (error) {
+    console.warn("[DOI] OpenAlex lookup failed:", error);
+  }
+  try {
+    const response = await fetch2(`https://api.crossref.org/works/${encodeURIComponent(doi)}`, {
+      headers: { "User-Agent": "Scholar.name/1.0 (https://scholar.name)" },
+      signal: AbortSignal.timeout(1e4)
+    });
+    if (response.ok) {
+      const { message: work } = await response.json();
+      const title = Array.isArray(work?.title) ? work.title[0] : work?.title;
+      if (title) {
+        const dateParts = work.issued?.["date-parts"]?.[0] ?? work.published?.["date-parts"]?.[0];
+        return {
+          title,
+          authorNames: (work.author ?? []).map((a) => [a.given, a.family].filter(Boolean).join(" ") || a.name).filter(Boolean).join(", ") || null,
+          journal: (Array.isArray(work["container-title"]) ? work["container-title"][0] : work["container-title"]) || work.publisher || null,
+          publicationYear: dateParts?.[0] || null,
+          publicationType: work.type || null
+        };
+      }
+    }
+  } catch (error) {
+    console.warn("[DOI] Crossref lookup failed:", error);
+  }
+  return null;
+}
+
+// server/researcherRoutes.ts
 var import_multer = __toESM(require_multer(), 1);
 import path2 from "path";
 import fs4 from "fs/promises";
@@ -110295,6 +110406,103 @@ ${tenant.notes}` : ""}`
     }
     console.error("Error linking OpenAlex records:", error);
     return res.status(500).json({ message: "Failed to update linked records" });
+  }
+});
+async function getOwnProfile(req) {
+  const user = await storage.getUser(req.session.userId);
+  if (!user?.tenantId) return null;
+  const profile = await storage.getResearcherProfileByTenant(user.tenantId);
+  return profile ?? null;
+}
+router4.get("/manual-publications", isAuthenticated, async (req, res) => {
+  try {
+    const profile = await getOwnProfile(req);
+    if (!profile) return res.status(404).json({ message: "No portfolio found for this account" });
+    const pubs = await storage.getManualPublications(profile.id);
+    return res.json({ publications: pubs });
+  } catch (error) {
+    console.error("Error listing manual publications:", error);
+    return res.status(500).json({ message: "Failed to load your added publications" });
+  }
+});
+var manualPublicationSchema = z.object({
+  doi: z.string().trim().max(300).optional(),
+  title: z.string().trim().max(1e3).optional(),
+  authorNames: z.string().trim().max(2e3).optional(),
+  journal: z.string().trim().max(500).optional(),
+  publicationYear: z.number().int().min(1800).max((/* @__PURE__ */ new Date()).getFullYear() + 2).optional(),
+  url: z.string().trim().url("Enter a full link starting with https://").max(1e3).optional().or(z.literal("")),
+  publicationType: z.string().trim().max(60).optional()
+});
+router4.post("/manual-publications", isAuthenticated, async (req, res) => {
+  try {
+    const profile = await getOwnProfile(req);
+    if (!profile) return res.status(404).json({ message: "No portfolio found for this account" });
+    const input = manualPublicationSchema.parse(req.body);
+    const existing = await storage.getManualPublications(profile.id);
+    if (existing.length >= 300) {
+      return res.status(400).json({ message: "You've reached the limit of 300 added publications." });
+    }
+    let doi = null;
+    if (input.doi) {
+      doi = normalizeDoi(input.doi);
+      if (!doi) return res.status(400).json({ message: "That doesn't look like a DOI. It should start with 10., like 10.1038/nature12373." });
+      if (existing.some((p) => p.doi === doi)) {
+        return res.status(409).json({ message: "You've already added this publication." });
+      }
+      if (profile.openalexId) {
+        const synced = await storage.getPublications(profile.openalexId).catch(() => []);
+        if (synced.some((p) => typeof p.doi === "string" && p.doi.toLowerCase().endsWith(doi))) {
+          return res.status(409).json({ message: "This publication is already on your list from OpenAlex." });
+        }
+      }
+    }
+    let details = {
+      title: input.title || "",
+      authorNames: input.authorNames || null,
+      journal: input.journal || null,
+      publicationYear: input.publicationYear ?? null,
+      publicationType: input.publicationType || null
+    };
+    if (doi && !input.title) {
+      const found = await lookupDoi(doi);
+      if (!found) {
+        return res.status(404).json({ message: "We couldn't find that DOI. Check it, or add the publication by hand." });
+      }
+      details = found;
+    }
+    if (!details.title) {
+      return res.status(400).json({ message: "Enter a DOI or a title." });
+    }
+    const created = await storage.createManualPublication({
+      profileId: profile.id,
+      title: details.title,
+      authorNames: details.authorNames,
+      journal: details.journal,
+      publicationYear: details.publicationYear,
+      publicationType: details.publicationType,
+      doi,
+      url: input.url || null
+    });
+    return res.status(201).json({ publication: created, display: manualToPublication(created) });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: error.errors[0]?.message || "Check the publication details" });
+    }
+    console.error("Error adding manual publication:", error);
+    return res.status(500).json({ message: "Failed to add the publication" });
+  }
+});
+router4.delete("/manual-publications/:id", isAuthenticated, async (req, res) => {
+  try {
+    const profile = await getOwnProfile(req);
+    if (!profile) return res.status(404).json({ message: "No portfolio found for this account" });
+    const removed = await storage.deleteManualPublication(req.params.id, profile.id);
+    if (!removed) return res.status(404).json({ message: "Publication not found" });
+    return res.json({ message: "Removed" });
+  } catch (error) {
+    console.error("Error removing manual publication:", error);
+    return res.status(500).json({ message: "Failed to remove the publication" });
   }
 });
 router4.patch("/subdomain", isAuthenticated, async (req, res) => {
@@ -110867,6 +111075,7 @@ router4.get("/export", isAuthenticated, async (req, res) => {
       profile?.openalexId ? storage.getPublicationsByOpenalexId(profile.openalexId) : Promise.resolve([]),
       user.tenantId ? storage.getPaymentsByTenant(user.tenantId).catch(() => []) : Promise.resolve([])
     ]);
+    const addedPublications = profile ? await storage.getManualPublications(profile.id).catch(() => []) : [];
     const exportData = {
       exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
       account,
@@ -110881,6 +111090,7 @@ router4.get("/export", isAuthenticated, async (req, res) => {
       } : null,
       profile: profile ?? null,
       customSections: sections,
+      addedPublications,
       publicationChoices: pubs.filter((p) => p.isFeatured || p.pdfUrl).map((p) => ({ title: p.title, doi: p.doi, featured: !!p.isFeatured, uploadedPdf: p.pdfUrl || null })),
       payments: payments2.map((p) => ({
         orderNumber: p.orderNumber,
@@ -112336,6 +112546,26 @@ async function registerRoutes(app2) {
       }
       const accessState = getPublicAccessState(tenant);
       const profile = await storage.getResearcherProfileByTenant(tenant.id);
+      if (profile && !profile.openalexId) {
+        const manual = await storage.getManualPublications(profile.id).catch(() => []);
+        if (manual.length === 0 || !tenantIsPubliclyVisible(tenant) || !profile.isPublic) {
+          return res.status(404).json({ message: "Profile not configured", tenantName: tenant.name, tenantStatus: tenant.status });
+        }
+        const profileSections3 = await storage.getProfileSections(profile.id);
+        return res.json({
+          profile,
+          researcher: null,
+          topics: [],
+          publications: manual.map(manualToPublication),
+          affiliations: [],
+          profileSections: profileSections3.filter((s2) => s2.isVisible),
+          lastSynced: null,
+          tenant: { name: tenant.name, plan: tenant.plan, hostname: req.hostname },
+          isPreview: false,
+          claimState: "active",
+          accessState
+        });
+      }
       if (!profile || !profile.openalexId) {
         return res.status(404).json({
           message: "Profile not configured",
@@ -112351,7 +112581,8 @@ async function registerRoutes(app2) {
       const publications2 = await storage.getPublications(profile.openalexId);
       const affiliations2 = await storage.getAffiliations(profile.openalexId);
       const profileSections2 = await storage.getProfileSections(profile.id);
-      const sortedPublications = [...publications2].sort((a, b) => {
+      const manualPublications2 = await storage.getManualPublications(profile.id).catch(() => []);
+      const sortedPublications = [...publications2, ...manualPublications2.map(manualToPublication)].sort((a, b) => {
         if (a.isFeatured && !b.isFeatured) return -1;
         if (!a.isFeatured && b.isFeatured) return 1;
         if ((b.publicationYear || 0) !== (a.publicationYear || 0)) {
@@ -112412,15 +112643,16 @@ async function registerRoutes(app2) {
       if (!profile.isPublic || !tenantIsPubliclyVisible(tenant)) {
         return sendPreviewResponse(req, res, openalexId, "inactive", accessState);
       }
-      const [researcherData, researchTopics2, publications2, affiliations2, profileSections2] = await Promise.all([
+      const [researcherData, researchTopics2, publications2, affiliations2, profileSections2, manualPublications2] = await Promise.all([
         storage.getOpenalexData(openalexId, "researcher"),
         storage.getResearchTopics(openalexId),
         storage.getPublications(openalexId),
         storage.getAffiliations(openalexId),
-        storage.getProfileSections(profile.id)
+        storage.getProfileSections(profile.id),
+        storage.getManualPublications(profile.id).catch(() => [])
       ]);
       const liveFallback = researcherData?.data ? null : (await getPreviewResponse(openalexId)).data;
-      const sortedPublications = [...liveFallback?.publications || publications2].sort((a, b) => {
+      const sortedPublications = [...liveFallback?.publications || publications2, ...manualPublications2.map(manualToPublication)].sort((a, b) => {
         if (a.isFeatured && !b.isFeatured) return -1;
         if (!a.isFeatured && b.isFeatured) return 1;
         if ((b.publicationYear || 0) !== (a.publicationYear || 0)) {
@@ -112640,7 +112872,23 @@ async function registerRoutes(app2) {
       const NON_NAME_CHARS = new RegExp("[^\\p{L}\\p{N}]+", "gu");
       const normalizeName = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(NON_NAME_CHARS, " ").trim().replace(/\s+/g, " ");
       const searchFields = "id,display_name,orcid,works_count,cited_by_count,last_known_institutions";
-      const [autocomplete, fullSearch] = await Promise.all([
+      const institutionSearch = async () => {
+        if (!institutionQuery || institutionQuery.length < 2) return null;
+        const institutions = await fetchJson(
+          `https://api.openalex.org/institutions?search=${encodeURIComponent(institutionQuery)}&per-page=3&select=id`
+        );
+        const institutionIds = (institutions?.results ?? []).map((i2) => String(i2.id).replace("https://openalex.org/", "")).filter(Boolean);
+        if (institutionIds.length === 0) return null;
+        const nameFilter = query.replace(/[,|]/g, " ");
+        return fetchJson(
+          `https://api.openalex.org/authors?filter=${encodeURIComponent(`display_name.search:${nameFilter},affiliations.institution.id:${institutionIds.join("|")}`)}&per-page=40&select=${searchFields}`
+        );
+      };
+      const [institutionMatches, autocomplete, fullSearch] = await Promise.all([
+        institutionSearch().catch((error) => {
+          console.warn("[Search] OpenAlex institution-filtered search failed:", error);
+          return null;
+        }),
         fetchJson(`https://api.openalex.org/autocomplete/authors?q=${encodeURIComponent(query)}`),
         fetchJson(`https://api.openalex.org/authors?search=${encodeURIComponent(query)}&per-page=40&select=${searchFields}`).catch((error) => {
           console.warn("[Search] OpenAlex full author search failed:", error);
@@ -112652,6 +112900,7 @@ async function registerRoutes(app2) {
       const normalizedInstitution = normalizeName(institutionQuery);
       const seen = /* @__PURE__ */ new Map();
       const candidates = [
+        ...(institutionMatches?.results ?? []).map((author) => ({ ...author, matchedInstitution: true })),
         ...autocomplete?.results ?? [],
         ...fullSearch?.results ?? []
       ];
@@ -112671,7 +112920,7 @@ async function registerRoutes(app2) {
         ...(author.last_known_institutions ?? []).map((i2) => i2?.display_name),
         ...(author.affiliations ?? []).map((a) => a?.institution?.display_name)
       ].filter(Boolean).join(" "));
-      const results = Array.from(seen.values()).filter((author) => !normalizedInstitution || normalizedInstitution.split(" ").every((token) => allInstitutions(author).includes(token))).map((author) => {
+      const results = Array.from(seen.values()).filter((author) => !normalizedInstitution || author.matchedInstitution || normalizedInstitution.split(" ").every((token) => allInstitutions(author).includes(token))).map((author) => {
         const normalizedName = normalizeName(author.display_name || "");
         const nameTokens = new Set(normalizedName.split(" ").filter(Boolean));
         const isExact = normalizedName === normalizedQuery;
@@ -112681,6 +112930,9 @@ async function registerRoutes(app2) {
           rank: isExact ? 0 : containsAllTokens ? 1 : 2
         };
       }).sort((a, b) => {
+        const aInst = a.author.matchedInstitution ? 0 : 1;
+        const bInst = b.author.matchedInstitution ? 0 : 1;
+        if (aInst !== bInst) return aInst - bInst;
         if (a.rank !== b.rank) return a.rank - b.rank;
         if (a.rank <= 1 && a.author.works_count !== b.author.works_count) {
           return (b.author.works_count || 0) - (a.author.works_count || 0);
@@ -113943,6 +114195,21 @@ async function runMigrations() {
         "updated_at" timestamp DEFAULT now()
       );
     `);
+    await run("create manual_publications", `
+      CREATE TABLE IF NOT EXISTS "manual_publications" (
+        "id" varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+        "profile_id" varchar NOT NULL REFERENCES "researcher_profiles"("id"),
+        "title" text NOT NULL,
+        "author_names" text,
+        "journal" text,
+        "publication_year" integer,
+        "doi" varchar,
+        "url" varchar,
+        "publication_type" varchar,
+        "created_at" timestamp DEFAULT now()
+      );
+    `);
+    await run("manual_publications_profile_idx", `CREATE INDEX IF NOT EXISTS "idx_manual_publications_profile_id" ON "manual_publications"("profile_id");`);
     await run("profile_sections_profile_idx", `CREATE INDEX IF NOT EXISTS "idx_profile_sections_profile_id" ON "profile_sections"("profile_id");`);
     await run("create sync_logs", `
       CREATE TABLE IF NOT EXISTS "sync_logs" (

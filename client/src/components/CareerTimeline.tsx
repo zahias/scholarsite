@@ -296,7 +296,7 @@ export default function CareerTimeline({ openalexId, researcherData: propResearc
               <Calendar className="w-4 h-4 text-primary" />
               <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Career Span</span>
             </div>
-            <p className="text-2xl font-bold text-primary">{timelineData.totalYears} years</p>
+            <p className="text-2xl font-bold text-primary">{timelineData.totalYears} {timelineData.totalYears === 1 ? "year" : "years"}</p>
             <p className="text-xs text-muted-foreground mt-1">
               {timelineData.careerStart} – {timelineData.data[timelineData.data.length - 1]?.year}
             </p>
@@ -464,7 +464,7 @@ export default function CareerTimeline({ openalexId, researcherData: propResearc
           {/* Chart Legend/Note */}
           <div className="mt-4 pt-4 border-t border-border">
             <p className="text-xs text-muted-foreground text-center">
-              🚀 Career start • ⭐ Peak productivity year • Data from OpenAlex
+              🚀 Career start • ⭐ Peak productivity year{researcherData?.researcher ? " • Data from OpenAlex" : ""}
             </p>
           </div>
         </CardContent>

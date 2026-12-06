@@ -11,6 +11,9 @@ import {
   themes,
   payments,
   profileSections,
+  manualPublications,
+  type ManualPublication,
+  type InsertManualPublication,
   syncLogs,
   profileAnalytics,
   profileAnalyticsDaily,
@@ -99,6 +102,9 @@ export interface IStorage {
   getResearcherProfileByOpenalexId(openalexId: string): Promise<ResearcherProfile | undefined>;
   getProfileLinkingOpenalexId(openalexId: string): Promise<ResearcherProfile | undefined>;
   prunePublications(openalexId: string, keepWorkIds: string[]): Promise<number>;
+  getManualPublications(profileId: string): Promise<ManualPublication[]>;
+  createManualPublication(pub: InsertManualPublication): Promise<ManualPublication>;
+  deleteManualPublication(id: string, profileId: string): Promise<boolean>;
   getAllPublicResearcherProfiles(): Promise<ResearcherProfile[]>;
   upsertResearcherProfile(profile: InsertResearcherProfile): Promise<ResearcherProfile>;
   updateResearcherProfile(id: string, updates: Partial<ResearcherProfile>): Promise<ResearcherProfile>;
@@ -249,6 +255,7 @@ export class DatabaseStorage implements IStorage {
 
       if (profile) {
         await tx.delete(profileSections).where(eq(profileSections.profileId, profile.id));
+        await tx.delete(manualPublications).where(eq(manualPublications.profileId, profile.id));
         await tx.delete(profileAnalytics).where(eq(profileAnalytics.profileId, profile.id));
         await tx.delete(profileAnalyticsDaily).where(eq(profileAnalyticsDaily.profileId, profile.id));
         await tx.delete(syncLogs).where(eq(syncLogs.profileId, profile.id));
@@ -491,6 +498,24 @@ export class DatabaseStorage implements IStorage {
       .from(researcherProfiles)
       .where(eq(researcherProfiles.openalexId, openalexId));
     return profile;
+  }
+
+  async getManualPublications(profileId: string): Promise<ManualPublication[]> {
+    return db.select().from(manualPublications)
+      .where(eq(manualPublications.profileId, profileId))
+      .orderBy(desc(manualPublications.publicationYear), desc(manualPublications.createdAt));
+  }
+
+  async createManualPublication(pub: InsertManualPublication): Promise<ManualPublication> {
+    const [created] = await db.insert(manualPublications).values(pub).returning();
+    return created;
+  }
+
+  async deleteManualPublication(id: string, profileId: string): Promise<boolean> {
+    const removed = await db.delete(manualPublications)
+      .where(and(eq(manualPublications.id, id), eq(manualPublications.profileId, profileId)))
+      .returning({ id: manualPublications.id });
+    return removed.length > 0;
   }
 
   // Finds the profile that has merged this author ID in as an extra record.
@@ -1332,6 +1357,10 @@ class MemoryStorage {
   async getProfileLinkingOpenalexId(_openalexId: string) {
     return undefined;
   }
+
+  async getManualPublications(_profileId: string) { return []; }
+  async createManualPublication(_pub: any) { return {} as any; }
+  async deleteManualPublication(_id: string, _profileId: string) { return false; }
 
   async prunePublications(_openalexId: string, _keepWorkIds: string[]) {
     return 0;

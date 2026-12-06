@@ -65,6 +65,9 @@ export default function ResearcherProfileContent({
 }: ResearcherProfileContentProps) {
   const profile = data.profile;
   const researcher = data.researcher;
+  // Publications the researcher added by DOI or by hand count too.
+  const manualCount = (data.publications ?? []).filter((p: any) => p?.isManual).length;
+  const worksCount = researcher ? (researcher.works_count || 0) + manualCount : (manualCount || undefined);
 
   return (
     <>
@@ -87,7 +90,7 @@ export default function ResearcherProfileContent({
         cvUrl={profile?.cvUrl}
         openalexId={openalexId}
         profileHostname={profileHostname}
-        worksCount={researcher?.works_count}
+        worksCount={worksCount}
         citedByCount={researcher?.cited_by_count}
         hIndex={researcher?.summary_stats?.h_index}
         i10Index={researcher?.summary_stats?.i10_index}
@@ -135,7 +138,7 @@ export default function ResearcherProfileContent({
           id="publications" title="Publications"
           icon={<FileText size={18} />}
           defaultOpen={true} mobileDefaultOpen={false}>
-          <Publications openalexId={openalexId} inline />
+          <Publications openalexId={openalexId} inline fallbackData={data} />
         </CollapsibleSection>
       </div>
 

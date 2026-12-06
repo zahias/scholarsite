@@ -22,6 +22,7 @@ import { runScheduledSync } from "./services/syncScheduler";
 import { checkDatabaseHealth } from "./dbHealth";
 import { pool } from "./db";
 import { renderIndexHtml } from "./renderIndexHtml";
+import { manualToPublication } from "./manualPublications";
 import { titleCaseName } from "@shared/formatName";
 
 type PublicProfileClaimState = "unclaimed" | "active" | "inactive" | "orphaned" | "database_unavailable";
@@ -1012,6 +1013,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const accessState = getPublicAccessState(tenant);
       const profile = await storage.getResearcherProfileByTenant(tenant.id);
 
+      // Researchers who aren't in OpenAlex yet get a portfolio built from the
+      // publications they added themselves, once there is at least one.
+      if (profile && !profile.openalexId) {
+        const manual = await storage.getManualPublications(profile.id).catch(() => []);
+        if (manual.length === 0 || !tenantIsPubliclyVisible(tenant) || !profile.isPublic) {
+          return res.status(404).json({ message: "Profile not configured", tenantName: tenant.name, tenantStatus: tenant.status });
+        }
+        const profileSections = await storage.getProfileSections(profile.id);
+        return res.json({
+          profile,
+          researcher: null,
+          topics: [],
+          publications: manual.map(manualToPublication),
+          affiliations: [],
+          profileSections: profileSections.filter((s: any) => s.isVisible),
+          lastSynced: null,
+          tenant: { name: tenant.name, plan: tenant.plan, hostname: req.hostname },
+          isPreview: false,
+          claimState: "active" as PublicProfileClaimState,
+          accessState,
+        });
+      }
+
       if (!profile || !profile.openalexId) {
         return res.status(404).json({
           message: "Profile not configured",
@@ -1031,9 +1055,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const affiliations = await storage.getAffiliations(profile.openalexId);
       // Phase 3: Get custom profile sections
       const profileSections = await storage.getProfileSections(profile.id);
+      const manualPublications = await storage.getManualPublications(profile.id).catch(() => []);
 
       // Sort publications: featured first, then by year/citations
-      const sortedPublications = [...publications].sort((a, b) => {
+      const sortedPublications = [...publications, ...manualPublications.map(manualToPublication) as any[]].sort((a, b) => {
         if (a.isFeatured && !b.isFeatured) return -1;
         if (!a.isFeatured && b.isFeatured) return 1;
         if ((b.publicationYear || 0) !== (a.publicationYear || 0)) {
@@ -1104,15 +1129,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return sendPreviewResponse(req, res, openalexId, "inactive", accessState);
       }
 
-      const [researcherData, researchTopics, publications, affiliations, profileSections] = await Promise.all([
+      const [researcherData, researchTopics, publications, affiliations, profileSections, manualPublications] = await Promise.all([
         storage.getOpenalexData(openalexId, 'researcher'),
         storage.getResearchTopics(openalexId),
         storage.getPublications(openalexId),
         storage.getAffiliations(openalexId),
         storage.getProfileSections(profile.id),
+        storage.getManualPublications(profile.id).catch(() => []),
       ]);
       const liveFallback = researcherData?.data ? null : (await getPreviewResponse(openalexId)).data;
-      const sortedPublications = [...(liveFallback?.publications || publications)].sort((a, b) => {
+      const sortedPublications = [...(liveFallback?.publications || publications), ...manualPublications.map(manualToPublication) as any[]].sort((a: any, b: any) => {
         if (a.isFeatured && !b.isFeatured) return -1;
         if (!a.isFeatured && b.isFeatured) return 1;
         if ((b.publicationYear || 0) !== (a.publicationYear || 0)) {
@@ -1402,7 +1428,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // many more but also matches on affiliations, so its results are merged
       // after the autocomplete ones and ranked by how well the name matches.
       const searchFields = 'id,display_name,orcid,works_count,cited_by_count,last_known_institutions';
-      const [autocomplete, fullSearch] = await Promise.all([
+      // "name, institution": resolve the institution to OpenAlex IDs and ask
+      // for people with that name who were ever affiliated there. Filtering
+      // only the top name matches misses most holders of a common name.
+      const institutionSearch = async () => {
+        if (!institutionQuery || institutionQuery.length < 2) return null;
+        const institutions = await fetchJson(
+          `https://api.openalex.org/institutions?search=${encodeURIComponent(institutionQuery)}&per-page=3&select=id`,
+        );
+        const institutionIds = (institutions?.results ?? [])
+          .map((i: any) => String(i.id).replace('https://openalex.org/', ''))
+          .filter(Boolean);
+        if (institutionIds.length === 0) return null;
+        const nameFilter = query.replace(/[,|]/g, ' ');
+        return fetchJson(
+          `https://api.openalex.org/authors?filter=${encodeURIComponent(`display_name.search:${nameFilter},affiliations.institution.id:${institutionIds.join('|')}`)}&per-page=40&select=${searchFields}`,
+        );
+      };
+
+      const [institutionMatches, autocomplete, fullSearch] = await Promise.all([
+        institutionSearch().catch((error) => {
+          console.warn('[Search] OpenAlex institution-filtered search failed:', error);
+          return null;
+        }),
         fetchJson(`https://api.openalex.org/autocomplete/authors?q=${encodeURIComponent(query)}`),
         fetchJson(`https://api.openalex.org/authors?search=${encodeURIComponent(query)}&per-page=40&select=${searchFields}`)
           .catch((error) => {
@@ -1417,6 +1465,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const seen = new Map<string, any>();
       const candidates = [
+        ...(institutionMatches?.results ?? []).map((author: any) => ({ ...author, matchedInstitution: true })),
         ...(autocomplete?.results ?? []),
         ...(fullSearch?.results ?? []),
       ];
@@ -1441,6 +1490,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const results = Array.from(seen.values())
         .filter((author: any) => !normalizedInstitution
+          || author.matchedInstitution
           || normalizedInstitution.split(' ').every((token) => allInstitutions(author).includes(token)))
         .map((author: any) => {
           const normalizedName = normalizeName(author.display_name || '');
@@ -1453,6 +1503,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           };
         })
         .sort((a, b) => {
+          const aInst = a.author.matchedInstitution ? 0 : 1;
+          const bInst = b.author.matchedInstitution ? 0 : 1;
+          if (aInst !== bInst) return aInst - bInst;
           if (a.rank !== b.rank) return a.rank - b.rank;
           if (a.rank <= 1 && a.author.works_count !== b.author.works_count) {
             return (b.author.works_count || 0) - (a.author.works_count || 0);
