@@ -1121,9 +1121,8 @@ export class DatabaseStorage implements IStorage {
     }
 
     // No existing tenant — create a fresh one from payment
-    const firstWord = payment.customerName.split(' ')[0].toLowerCase().replace(/[^a-z0-9]/g, '');
-    const uniqueSuffix = crypto.randomBytes(3).toString('hex');
-    const subdomain = `${firstWord}-${uniqueSuffix}`.substring(0, 40);
+    const [payerFirst, ...payerRest] = payment.customerName.trim().split(/\s+/);
+    const subdomain = await this.pickSubdomain(payerFirst || '', payerRest.join(' '));
 
     const subscriptionEnd = new Date();
     if (payment.billingPeriod === 'yearly') {

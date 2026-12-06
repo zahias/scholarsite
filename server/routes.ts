@@ -9,7 +9,7 @@ import multer from "multer";
 import { Client as ObjectStorageClient } from "@replit/object-storage";
 import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import path from "path";
-import { authRouter } from "./auth";
+import { authRouter, sendAdminAlertEmail } from "./auth";
 import { adminRouter } from "./adminRoutes";
 import tenantRouter from "./tenantRoutes";
 import researcherRouter from "./researcherRoutes";
@@ -1510,14 +1510,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.status(401).json({ message: 'Invalid job token' });
     }
 
+    // Every run is recorded so the admin home can show when the scheduled job
+    // last ran; a silent stop (expired token, disabled workflow) was invisible.
+    const recordRun = (result: Record<string, unknown>) =>
+      storage.upsertSetting('sync_job_last_run', JSON.stringify({ at: new Date().toISOString(), ...result }))
+        .catch((err) => console.error('[SyncJob] Failed to record run:', err));
+
     try {
       const stats = await runScheduledSync();
       if (stats.alreadyRunning) {
         return res.status(409).json({ message: 'Synchronization already running', ...stats });
       }
+      await recordRun({ ok: stats.errors === 0, ...stats });
+      if (stats.errors > 0) {
+        sendAdminAlertEmail(`OpenAlex sync: ${stats.errors} portfolio${stats.errors === 1 ? '' : 's'} failed to update`, [
+          `Today's scheduled sync updated ${stats.synced} portfolio(s) and failed on ${stats.errors}.`,
+          'Open the sync board to see which ones and retry them.',
+        ]).catch((err) => console.error('[SyncJob] Failed to send alert email:', err));
+      }
       return res.json({ message: 'Scheduled synchronization completed', ...stats });
     } catch (error) {
       console.error('[SyncJob] Scheduled synchronization failed:', error);
+      await recordRun({ ok: false, error: error instanceof Error ? error.message : 'Unknown error' });
+      sendAdminAlertEmail('OpenAlex sync failed to run', [
+        "Today's scheduled sync stopped with an error before finishing.",
+        error instanceof Error ? `Error: ${error.message}` : 'Unknown error.',
+      ]).catch((err) => console.error('[SyncJob] Failed to send alert email:', err));
       return res.status(500).json({ message: 'Scheduled synchronization failed' });
     }
   });

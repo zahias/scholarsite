@@ -190,6 +190,25 @@ export async function sendClaimApprovedEmail(email: string, firstName: string, s
   );
 }
 
+// Operational alert to the platform admin (sync failures and similar).
+export async function sendAdminAlertEmail(subject: string, lines: string[]): Promise<void> {
+  const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER;
+  if (!adminEmail) return;
+  const baseUrl = process.env.BASE_URL || "https://scholar.name";
+  await sendEmail(
+    adminEmail,
+    subject,
+    [...lines, "", `Admin: ${baseUrl}/admin/sync`].join("\n"),
+    renderEmailHtml({
+      preheader: subject,
+      heading: subject,
+      bodyHtml: lines.map((line) => `<p style="margin:0 0 10px;">${escapeEmailHtml(line)}</p>`).join(""),
+      ctaLabel: "Open sync board",
+      ctaUrl: `${baseUrl}/admin/sync`,
+    }),
+  );
+}
+
 function escapeEmailHtml(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
