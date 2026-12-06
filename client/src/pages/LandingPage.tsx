@@ -260,7 +260,7 @@ export default function LandingPage() {
                   <input
                     ref={inputRef}
                     type="text"
-                    placeholder="Search researchers by name…"
+                    placeholder="Search by name or ORCID iD…"
                     value={searchQuery}
                     onChange={(e) => { setSearchQuery(e.target.value); setShowResults(true); setSelectedIndex(-1); }}
                     onFocus={() => setShowResults(true)}
@@ -328,6 +328,7 @@ export default function LandingPage() {
                       <div className="p-6 text-center">
                         <Search className="h-6 w-6 mx-auto mb-2 text-gray-300" />
                         <p className="text-sm text-gray-500">No researchers found for &ldquo;{searchQuery}&rdquo;</p>
+                        <p className="text-xs text-gray-400 mt-1">Try your ORCID iD, or add your institution after a comma.</p>
                       </div>
                     )}
                   </div>

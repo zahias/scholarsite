@@ -1446,7 +1446,7 @@ export default function ResearcherDashboard() {
                   <Search size={15} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "#75777E", pointerEvents: "none" }} />
                   <input
                     type="text"
-                    placeholder="Search by name..."
+                    placeholder="Name, institution or ORCID iD"
                     value={searchQuery}
                     onChange={(e) => { setSearchQuery(e.target.value); setShowResults(true); setSelectedAuthor(null); }}
                     onFocus={() => setShowResults(true)}

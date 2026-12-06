@@ -484,7 +484,7 @@ export default function SignupPage() {
                 <div className="relative mb-5" ref={searchRef}>
                   <div className="relative">
                     <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#75777E]" />
-                    <input type="text" placeholder="Search by name..." value={searchQuery}
+                    <input type="text" placeholder="Your name, or your ORCID iD" value={searchQuery}
                       onChange={(e) => { setSearchQuery(e.target.value); setShowResults(true); setSelectedAuthor(null); }}
                       onFocus={() => setShowResults(true)}
                       className={`${inputClass} pl-9`} />
@@ -512,6 +512,12 @@ export default function SignupPage() {
                     </div>
                   )}
                 </div>
+
+                {!selectedAuthor && (
+                  <p className="text-xs text-[#75777E] -mt-3 mb-5 leading-normal">
+                    Common name? Add your institution after a comma, for example &ldquo;Wei Zhang, Tsinghua&rdquo;.
+                  </p>
+                )}
 
                 {/* Selected author card */}
                 {selectedAuthor && (
