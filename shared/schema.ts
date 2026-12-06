@@ -161,6 +161,24 @@ export const researchTopics = pgTable("research_topics", {
   value: varchar("value"), // topic share value
 });
 
+// Publications the researcher added themselves (by DOI or by hand), for work
+// OpenAlex doesn't have yet or for researchers who aren't in OpenAlex at all.
+export const manualPublications = pgTable("manual_publications", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  profileId: varchar("profile_id").references(() => researcherProfiles.id).notNull(),
+  title: text("title").notNull(),
+  authorNames: text("author_names"),
+  journal: text("journal"),
+  publicationYear: integer("publication_year"),
+  doi: varchar("doi"),
+  url: varchar("url"),
+  publicationType: varchar("publication_type"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export type ManualPublication = typeof manualPublications.$inferSelect;
+export type InsertManualPublication = typeof manualPublications.$inferInsert;
+
 // Publications cache
 export const publications = pgTable("publications", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

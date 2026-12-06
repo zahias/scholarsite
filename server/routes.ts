@@ -22,6 +22,7 @@ import { runScheduledSync } from "./services/syncScheduler";
 import { checkDatabaseHealth } from "./dbHealth";
 import { pool } from "./db";
 import { renderIndexHtml } from "./renderIndexHtml";
+import { manualToPublication } from "./manualPublications";
 import { titleCaseName } from "@shared/formatName";
 
 type PublicProfileClaimState = "unclaimed" | "active" | "inactive" | "orphaned" | "database_unavailable";
@@ -1012,6 +1013,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const accessState = getPublicAccessState(tenant);
       const profile = await storage.getResearcherProfileByTenant(tenant.id);
 
+      // Researchers who aren't in OpenAlex yet get a portfolio built from the
+      // publications they added themselves, once there is at least one.
+      if (profile && !profile.openalexId) {
+        const manual = await storage.getManualPublications(profile.id).catch(() => []);
+        if (manual.length === 0 || !tenantIsPubliclyVisible(tenant) || !profile.isPublic) {
+          return res.status(404).json({ message: "Profile not configured", tenantName: tenant.name, tenantStatus: tenant.status });
+        }
+        const profileSections = await storage.getProfileSections(profile.id);
+        return res.json({
+          profile,
+          researcher: null,
+          topics: [],
+          publications: manual.map(manualToPublication),
+          affiliations: [],
+          profileSections: profileSections.filter((s: any) => s.isVisible),
+          lastSynced: null,
+          tenant: { name: tenant.name, plan: tenant.plan, hostname: req.hostname },
+          isPreview: false,
+          claimState: "active" as PublicProfileClaimState,
+          accessState,
+        });
+      }
+
       if (!profile || !profile.openalexId) {
         return res.status(404).json({
           message: "Profile not configured",
@@ -1031,9 +1055,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const affiliations = await storage.getAffiliations(profile.openalexId);
       // Phase 3: Get custom profile sections
       const profileSections = await storage.getProfileSections(profile.id);
+      const manualPublications = await storage.getManualPublications(profile.id).catch(() => []);
 
       // Sort publications: featured first, then by year/citations
-      const sortedPublications = [...publications].sort((a, b) => {
+      const sortedPublications = [...publications, ...manualPublications.map(manualToPublication) as any[]].sort((a, b) => {
         if (a.isFeatured && !b.isFeatured) return -1;
         if (!a.isFeatured && b.isFeatured) return 1;
         if ((b.publicationYear || 0) !== (a.publicationYear || 0)) {
@@ -1104,15 +1129,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return sendPreviewResponse(req, res, openalexId, "inactive", accessState);
       }
 
-      const [researcherData, researchTopics, publications, affiliations, profileSections] = await Promise.all([
+      const [researcherData, researchTopics, publications, affiliations, profileSections, manualPublications] = await Promise.all([
         storage.getOpenalexData(openalexId, 'researcher'),
         storage.getResearchTopics(openalexId),
         storage.getPublications(openalexId),
         storage.getAffiliations(openalexId),
         storage.getProfileSections(profile.id),
+        storage.getManualPublications(profile.id).catch(() => []),
       ]);
       const liveFallback = researcherData?.data ? null : (await getPreviewResponse(openalexId)).data;
-      const sortedPublications = [...(liveFallback?.publications || publications)].sort((a, b) => {
+      const sortedPublications = [...(liveFallback?.publications || publications), ...manualPublications.map(manualToPublication) as any[]].sort((a: any, b: any) => {
         if (a.isFeatured && !b.isFeatured) return -1;
         if (!a.isFeatured && b.isFeatured) return 1;
         if ((b.publicationYear || 0) !== (a.publicationYear || 0)) {

@@ -383,6 +383,172 @@ function AccountDataCard(styles: {
   );
 }
 
+interface ManualPublicationRow {
+  id: string;
+  title: string;
+  authorNames: string | null;
+  journal: string | null;
+  publicationYear: number | null;
+  doi: string | null;
+  url: string | null;
+}
+
+// Publications the researcher adds by DOI or by hand: new work OpenAlex hasn't
+// picked up yet, or everything for researchers who aren't in OpenAlex at all.
+function ManualPublicationsCard({ hasOpenalex, styles }: {
+  hasOpenalex: boolean;
+  styles: { cardStyle: React.CSSProperties; cardHeaderStyle: React.CSSProperties; cardTitleStyle: React.CSSProperties; cardDescStyle: React.CSSProperties; cardBodyStyle: React.CSSProperties; inputStyle: React.CSSProperties; labelStyle: React.CSSProperties };
+}) {
+  const { toast } = useToast();
+  const [doi, setDoi] = useState("");
+  const [showManual, setShowManual] = useState(false);
+  const [title, setTitle] = useState("");
+  const [authors, setAuthors] = useState("");
+  const [venue, setVenue] = useState("");
+  const [year, setYear] = useState("");
+  const [link, setLink] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const { data, isLoading } = useQuery<{ publications: ManualPublicationRow[] }>({
+    queryKey: ["/api/researcher/manual-publications"],
+  });
+  const pubs = data?.publications ?? [];
+
+  const add = useMutation({
+    mutationFn: async (body: Record<string, unknown>) => {
+      const response = await fetch("/api/researcher/manual-publications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(body),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.message || "Couldn't add the publication");
+      return result;
+    },
+    onSuccess: (result: any) => {
+      setDoi(""); setTitle(""); setAuthors(""); setVenue(""); setYear(""); setLink(""); setError(null); setShowManual(false);
+      toast({ title: "Publication added", description: result?.publication?.title });
+      queryClient.invalidateQueries({ queryKey: ["/api/researcher/manual-publications"] });
+    },
+    onError: (err: Error) => setError(err.message),
+  });
+
+  const remove = useMutation({
+    mutationFn: async (id: string) => {
+      const response = await fetch(`/api/researcher/manual-publications/${id}`, { method: "DELETE", credentials: "include" });
+      if (!response.ok) throw new Error("Couldn't remove the publication");
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/researcher/manual-publications"] }),
+    onError: (err: Error) => toast({ title: "Error", description: err.message, variant: "destructive" }),
+  });
+
+  const submitManual = () => {
+    const parsedYear = year.trim() ? Number(year.trim()) : undefined;
+    add.mutate({
+      title: title.trim(),
+      authorNames: authors.trim() || undefined,
+      journal: venue.trim() || undefined,
+      publicationYear: Number.isFinite(parsedYear) ? parsedYear : undefined,
+      url: link.trim() || undefined,
+    });
+  };
+
+  const smallBtn: React.CSSProperties = { fontSize: 13, fontWeight: 600, color: "#fff", background: "#0B1F3A", border: "none", borderRadius: 7, padding: "8px 14px", cursor: "pointer" };
+
+  return (
+    <div style={styles.cardStyle} data-testid="card-manual-publications">
+      <div style={styles.cardHeaderStyle}>
+        <div style={styles.cardTitleStyle}><Plus size={17} style={{ color: "#B87A0A" }} /> Add publications</div>
+        <div style={styles.cardDescStyle}>
+          {hasOpenalex
+            ? "Add work OpenAlex hasn't picked up yet. It appears on your portfolio alongside your synced publications."
+            : "Not in OpenAlex yet? Add your publications by DOI or by hand and your portfolio can go live with them."}
+        </div>
+      </div>
+      <div style={{ ...styles.cardBodyStyle, display: "flex", flexDirection: "column", gap: 14 }}>
+        <div>
+          <label htmlFor="manual-doi" style={styles.labelStyle}>DOI</label>
+          <div style={{ display: "flex", gap: 8 }}>
+            <input id="manual-doi" value={doi} onChange={(e) => { setDoi(e.target.value); setError(null); }} placeholder="10.1038/nature12373 or https://doi.org/…"
+              onKeyDown={(e) => { if (e.key === "Enter" && doi.trim()) { e.preventDefault(); add.mutate({ doi: doi.trim() }); } }}
+              style={{ ...styles.inputStyle, flex: 1, minWidth: 0 }} data-testid="input-manual-doi" />
+            <button type="button" disabled={!doi.trim() || add.isPending} onClick={() => add.mutate({ doi: doi.trim() })}
+              style={{ ...smallBtn, opacity: !doi.trim() || add.isPending ? 0.5 : 1 }} data-testid="button-add-doi">
+              {add.isPending && !showManual ? "Looking up…" : "Add"}
+            </button>
+          </div>
+          <p style={{ fontSize: 12.5, color: "#75777E", margin: "6px 0 0" }}>
+            We fill in the title, authors, venue and year for you.{" "}
+            <button type="button" onClick={() => setShowManual(!showManual)} style={{ background: "none", border: "none", padding: 0, color: "#2563EB", textDecoration: "underline", cursor: "pointer", fontSize: 12.5 }}
+              data-testid="button-toggle-manual">
+              {showManual ? "Hide the form" : "No DOI? Add it by hand"}
+            </button>
+          </p>
+        </div>
+
+        {showManual && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: 14, borderRadius: 9, border: "1px solid rgba(11,31,58,.1)", background: "#F8F9FA" }}>
+            <div>
+              <label htmlFor="manual-title" style={styles.labelStyle}>Title</label>
+              <input id="manual-title" value={title} onChange={(e) => setTitle(e.target.value)} style={styles.inputStyle} data-testid="input-manual-title" />
+            </div>
+            <div>
+              <label htmlFor="manual-authors" style={styles.labelStyle}>Authors <span style={{ fontWeight: 400, color: "#75777E" }}>(optional)</span></label>
+              <input id="manual-authors" value={authors} onChange={(e) => setAuthors(e.target.value)} placeholder="Jane Smith, Ali Hassan" style={styles.inputStyle} />
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 110px", gap: 10 }}>
+              <div>
+                <label htmlFor="manual-venue" style={styles.labelStyle}>Journal, conference or publisher <span style={{ fontWeight: 400, color: "#75777E" }}>(optional)</span></label>
+                <input id="manual-venue" value={venue} onChange={(e) => setVenue(e.target.value)} style={styles.inputStyle} />
+              </div>
+              <div>
+                <label htmlFor="manual-year" style={styles.labelStyle}>Year</label>
+                <input id="manual-year" value={year} onChange={(e) => setYear(e.target.value.replace(/[^0-9]/g, "").slice(0, 4))} inputMode="numeric" placeholder="2026" style={styles.inputStyle} />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="manual-link" style={styles.labelStyle}>Link <span style={{ fontWeight: 400, color: "#75777E" }}>(optional)</span></label>
+              <input id="manual-link" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://…" style={styles.inputStyle} />
+            </div>
+            <div>
+              <button type="button" disabled={!title.trim() || add.isPending} onClick={submitManual}
+                style={{ ...smallBtn, opacity: !title.trim() || add.isPending ? 0.5 : 1 }} data-testid="button-add-manual">
+                {add.isPending && showManual ? "Adding…" : "Add publication"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {error && <p role="alert" style={{ fontSize: 13, color: "#DC2626", margin: 0 }}>{error}</p>}
+
+        {isLoading ? null : pubs.length > 0 && (
+          <div>
+            <p style={{ ...styles.labelStyle, marginBottom: 8 }}>You&rsquo;ve added {pubs.length}</p>
+            <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+              {pubs.map((pub) => (
+                <li key={pub.id} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "10px 12px", background: "#F8F9FA", borderRadius: 8, border: "1px solid rgba(11,31,58,.08)" }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 600, color: "#0B1F3A" }}>{pub.title}</div>
+                    <div style={{ fontSize: 12, color: "#75777E" }}>
+                      {[pub.journal, pub.publicationYear, pub.doi].filter(Boolean).join(" · ")}
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => remove.mutate(pub.id)} disabled={remove.isPending}
+                    style={{ fontSize: 12.5, color: "#DC2626", background: "none", border: "none", cursor: "pointer", padding: 0, flexShrink: 0 }}
+                    aria-label={`Remove ${pub.title}`}>
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // Extra OpenAlex author records merged into this profile.
 function LinkedRecordsEditor({ primaryId, linkedIds }: { primaryId: string; linkedIds: string[] }) {
   const { toast } = useToast();
@@ -2097,6 +2263,10 @@ export default function ResearcherDashboard() {
           {/* ═══════ Publications Tab ═══════ */}
           {activeTab === "publications" && (
             <div style={{ marginTop: 20 }}>
+              <ManualPublicationsCard
+                hasOpenalex={!!tenantData?.tenant?.profile?.openalexId}
+                styles={{ cardStyle, cardHeaderStyle, cardTitleStyle, cardDescStyle, cardBodyStyle, inputStyle, labelStyle }}
+              />
               <div style={cardStyle}>
                 <div style={cardHeaderStyle}>
                   <div style={cardTitleStyle}><Star size={17} style={{ color: "#B87A0A" }} /> Featured Publications</div>

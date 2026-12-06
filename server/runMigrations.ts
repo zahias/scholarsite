@@ -330,6 +330,21 @@ export async function runMigrations(): Promise<void> {
         "updated_at" timestamp DEFAULT now()
       );
     `);
+    await run("create manual_publications", `
+      CREATE TABLE IF NOT EXISTS "manual_publications" (
+        "id" varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+        "profile_id" varchar NOT NULL REFERENCES "researcher_profiles"("id"),
+        "title" text NOT NULL,
+        "author_names" text,
+        "journal" text,
+        "publication_year" integer,
+        "doi" varchar,
+        "url" varchar,
+        "publication_type" varchar,
+        "created_at" timestamp DEFAULT now()
+      );
+    `);
+    await run("manual_publications_profile_idx", `CREATE INDEX IF NOT EXISTS "idx_manual_publications_profile_id" ON "manual_publications"("profile_id");`);
     await run("profile_sections_profile_idx", `CREATE INDEX IF NOT EXISTS "idx_profile_sections_profile_id" ON "profile_sections"("profile_id");`);
     await run("create sync_logs", `
       CREATE TABLE IF NOT EXISTS "sync_logs" (

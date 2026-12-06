@@ -3,6 +3,7 @@ import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { isAuthenticated, sendAdminAlertEmail } from "./auth";
 import { validateSubdomain } from "@shared/subdomain";
+import { lookupDoi, manualToPublication, normalizeDoi } from "./manualPublications";
 import multer from "multer";
 import { Client as ObjectStorageClient } from "@replit/object-storage";
 import { storage } from "./storage";
@@ -330,6 +331,113 @@ router.put("/linked-openalex-ids", isAuthenticated, async (req: Request, res: Re
     }
     console.error("Error linking OpenAlex records:", error);
     return res.status(500).json({ message: "Failed to update linked records" });
+  }
+});
+
+async function getOwnProfile(req: Request) {
+  const user = await storage.getUser(req.session.userId!);
+  if (!user?.tenantId) return null;
+  const profile = await storage.getResearcherProfileByTenant(user.tenantId);
+  return profile ?? null;
+}
+
+router.get("/manual-publications", isAuthenticated, async (req: Request, res: Response) => {
+  try {
+    const profile = await getOwnProfile(req);
+    if (!profile) return res.status(404).json({ message: "No portfolio found for this account" });
+    const pubs = await storage.getManualPublications(profile.id);
+    return res.json({ publications: pubs });
+  } catch (error) {
+    console.error("Error listing manual publications:", error);
+    return res.status(500).json({ message: "Failed to load your added publications" });
+  }
+});
+
+const manualPublicationSchema = z.object({
+  doi: z.string().trim().max(300).optional(),
+  title: z.string().trim().max(1000).optional(),
+  authorNames: z.string().trim().max(2000).optional(),
+  journal: z.string().trim().max(500).optional(),
+  publicationYear: z.number().int().min(1800).max(new Date().getFullYear() + 2).optional(),
+  url: z.string().trim().url("Enter a full link starting with https://").max(1000).optional().or(z.literal("")),
+  publicationType: z.string().trim().max(60).optional(),
+});
+
+// Add a publication by DOI (details looked up) or by hand (title required).
+router.post("/manual-publications", isAuthenticated, async (req: Request, res: Response) => {
+  try {
+    const profile = await getOwnProfile(req);
+    if (!profile) return res.status(404).json({ message: "No portfolio found for this account" });
+    const input = manualPublicationSchema.parse(req.body);
+
+    const existing = await storage.getManualPublications(profile.id);
+    if (existing.length >= 300) {
+      return res.status(400).json({ message: "You've reached the limit of 300 added publications." });
+    }
+
+    let doi: string | null = null;
+    if (input.doi) {
+      doi = normalizeDoi(input.doi);
+      if (!doi) return res.status(400).json({ message: "That doesn't look like a DOI. It should start with 10., like 10.1038/nature12373." });
+      if (existing.some((p) => p.doi === doi)) {
+        return res.status(409).json({ message: "You've already added this publication." });
+      }
+      if (profile.openalexId) {
+        const synced = await storage.getPublications(profile.openalexId).catch(() => []);
+        if (synced.some((p: any) => typeof p.doi === "string" && p.doi.toLowerCase().endsWith(doi!))) {
+          return res.status(409).json({ message: "This publication is already on your list from OpenAlex." });
+        }
+      }
+    }
+
+    let details = {
+      title: input.title || "",
+      authorNames: input.authorNames || null,
+      journal: input.journal || null,
+      publicationYear: input.publicationYear ?? null,
+      publicationType: input.publicationType || null,
+    };
+    if (doi && !input.title) {
+      const found = await lookupDoi(doi);
+      if (!found) {
+        return res.status(404).json({ message: "We couldn't find that DOI. Check it, or add the publication by hand." });
+      }
+      details = found;
+    }
+    if (!details.title) {
+      return res.status(400).json({ message: "Enter a DOI or a title." });
+    }
+
+    const created = await storage.createManualPublication({
+      profileId: profile.id,
+      title: details.title,
+      authorNames: details.authorNames,
+      journal: details.journal,
+      publicationYear: details.publicationYear,
+      publicationType: details.publicationType,
+      doi,
+      url: input.url || null,
+    });
+    return res.status(201).json({ publication: created, display: manualToPublication(created) });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: error.errors[0]?.message || "Check the publication details" });
+    }
+    console.error("Error adding manual publication:", error);
+    return res.status(500).json({ message: "Failed to add the publication" });
+  }
+});
+
+router.delete("/manual-publications/:id", isAuthenticated, async (req: Request, res: Response) => {
+  try {
+    const profile = await getOwnProfile(req);
+    if (!profile) return res.status(404).json({ message: "No portfolio found for this account" });
+    const removed = await storage.deleteManualPublication(req.params.id, profile.id);
+    if (!removed) return res.status(404).json({ message: "Publication not found" });
+    return res.json({ message: "Removed" });
+  } catch (error) {
+    console.error("Error removing manual publication:", error);
+    return res.status(500).json({ message: "Failed to remove the publication" });
   }
 });
 
