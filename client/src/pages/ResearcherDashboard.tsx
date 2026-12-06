@@ -496,6 +496,7 @@ export default function ResearcherDashboard() {
     },
     onSuccess: () => {
       queryClient.clear();
+      try { localStorage.removeItem("pendingOpenalexConnect"); } catch { /* storage unavailable */ }
       navigate("/dashboard/login");
     },
   });
@@ -1947,7 +1948,7 @@ export default function ResearcherDashboard() {
               {tenantData?.tenant?.profile?.openalexId && (
                 <div className="flex items-center justify-end" style={{ marginTop: 8 }}>
                   <a
-                    href={`/contact?subject=publication-issue&openalexId=${tenantData.tenant.profile.openalexId}`}
+                    href={`https://scholar.name/contact?topic=support&subject=publication-issue&openalexId=${tenantData.tenant.profile.openalexId}`}
                     className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors"
                   >
                     Report a publication data issue →
@@ -2370,7 +2371,7 @@ export default function ResearcherDashboard() {
                           Upgrade to a paid plan →
                         </button>
                       ) : (
-                        <a href="/contact" style={{ fontSize: 13, color: "#2563EB", textDecoration: "underline" }}>Contact support to change your plan</a>
+                        <a href="https://scholar.name/contact?topic=support" style={{ fontSize: 13, color: "#2563EB", textDecoration: "underline" }}>Contact support to change your plan</a>
                       )}
                     </div>
                   </div>
@@ -2398,7 +2399,7 @@ export default function ResearcherDashboard() {
                     <p style={{ ...labelStyle, marginBottom: 8 }}>OpenAlex ID</p>
                     <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", background: "#F8F9FA", borderRadius: 9, border: "1px solid rgba(11,31,58,.08)" }}>
                       <span style={{ ...chip(), fontFamily: "monospace", fontSize: 11.5 }}>{profile?.openalexId || "Not connected"}</span>
-                      <span style={{ fontSize: 13, color: "#75777E" }}>To change your OpenAlex profile, contact support</span>
+                      <span style={{ fontSize: 13, color: "#75777E" }}>To change your OpenAlex profile, <a href="https://scholar.name/contact?topic=support" style={{ color: "#2563EB", textDecoration: "underline" }}>contact support</a></span>
                     </div>
                   </div>
                 </div>

@@ -134,7 +134,7 @@ function ResearcherProfileInner() {
           desktop: "This legacy profile needs owner verification. OpenAlex data remains available.",
           mobile: "Legacy profile needs verification.",
           action: "Contact Support",
-          onClick: () => navigate("/contact"),
+          onClick: () => navigate("/contact?topic=support"),
         }
       : claimState === "database_unavailable"
         ? {

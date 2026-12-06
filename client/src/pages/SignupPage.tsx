@@ -200,7 +200,10 @@ export default function SignupPage() {
       return response.json();
     },
     onSuccess: () => {
-      // Persist selected OpenAlex author so dashboard can pre-fill the connect card
+      // Persist selected OpenAlex author so dashboard can pre-fill the connect card.
+      // Always clear any earlier selection first: on a shared computer a stale
+      // value from someone else's signup was being offered to the next account.
+      try { localStorage.removeItem('pendingOpenalexConnect'); } catch { /* storage unavailable */ }
       if (selectedAuthor) {
         localStorage.setItem('pendingOpenalexConnect', JSON.stringify({
           id: selectedAuthor.id,

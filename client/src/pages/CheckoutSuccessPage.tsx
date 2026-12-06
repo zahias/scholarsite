@@ -105,7 +105,7 @@ export default function CheckoutSuccessPage() {
               Go to Homepage <ArrowRight size={15} />
             </button>
             <button
-              onClick={() => navigate("/contact")}
+              onClick={() => navigate("/contact?topic=support")}
               className="w-full px-5 py-3 bg-white text-midnight border border-midnight/[.14] rounded-[10px] text-[14.5px] font-semibold cursor-pointer flex items-center justify-center gap-1.5"
               data-testid="button-need-help"
             >
