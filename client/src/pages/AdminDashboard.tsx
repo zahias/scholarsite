@@ -201,6 +201,19 @@ export default function AdminDashboard() {
     });
   }, [tenants]);
 
+  // The status column says "active" for lapsed trials too; count what
+  // visitors actually get, the same way the customer list labels them.
+  const accessCounts = useMemo(() => {
+    let active = 0;
+    let expired = 0;
+    for (const t of tenants) {
+      const state = getEffectiveAccessState(t);
+      if (state === "active") active++;
+      else if (state === "trial_expired" || state === "subscription_expired") expired++;
+    }
+    return { active, expired };
+  }, [tenants]);
+
   const recentSignups = useMemo(() =>
     [...tenants].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 5),
     [tenants]
@@ -283,11 +296,11 @@ export default function AdminDashboard() {
             </div>
             <div className="p-4 bg-card border border-border rounded-lg">
               <p className="text-xs text-muted-foreground">Active</p>
-              <p className="text-2xl font-semibold text-foreground">{analytics.tenants.byStatus.active}</p>
+              <p className="text-2xl font-semibold text-foreground">{accessCounts.active}</p>
             </div>
             <div className="p-4 bg-card border border-border rounded-lg">
-              <p className="text-xs text-muted-foreground">Pending Setup</p>
-              <p className="text-2xl font-semibold text-foreground">{analytics.tenants.byStatus.pending}</p>
+              <p className="text-xs text-muted-foreground">Expired</p>
+              <p className="text-2xl font-semibold text-foreground">{accessCounts.expired}</p>
             </div>
             <div className="p-4 bg-card border border-border rounded-lg">
               <p className="text-xs text-muted-foreground">New This Month</p>

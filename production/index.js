@@ -92178,7 +92178,7 @@ var DatabaseStorage = class {
     return db.select().from(manualPublications).where(eq(manualPublications.profileId, profileId)).orderBy(desc(manualPublications.publicationYear), desc(manualPublications.createdAt));
   }
   async createManualPublication(pub) {
-    const [created] = await db.insert(manualPublications).values(pub).returning();
+    const [created] = await db.insert(manualPublications).values({ id: generateUUID(), ...pub }).returning();
     return created;
   }
   async deleteManualPublication(id, profileId) {
@@ -111544,7 +111544,8 @@ var REQUIRED_COLUMNS = {
     "contact_email",
     "notes",
     "created_at",
-    "updated_at"
+    "updated_at",
+    "claim_approved_at"
   ],
   users: [
     "id",
@@ -111586,7 +111587,8 @@ var REQUIRED_COLUMNS = {
     "is_public",
     "last_synced_at",
     "created_at",
-    "updated_at"
+    "updated_at",
+    "linked_openalex_ids"
   ],
   domains: [
     "id",
@@ -111628,7 +111630,19 @@ var REQUIRED_COLUMNS = {
     "start_year",
     "end_year"
   ],
-  profile_sections: ["id", "profile_id", "title", "content", "section_type", "sort_order", "is_visible", "created_at", "updated_at"]
+  profile_sections: ["id", "profile_id", "title", "content", "section_type", "sort_order", "is_visible", "created_at", "updated_at"],
+  manual_publications: [
+    "id",
+    "profile_id",
+    "title",
+    "author_names",
+    "journal",
+    "publication_year",
+    "doi",
+    "url",
+    "publication_type",
+    "created_at"
+  ]
 };
 var REQUIRED_UNIQUE_CONSTRAINTS = {
   publications: ["openalex_id", "work_id"],
@@ -112963,7 +112977,10 @@ async function registerRoutes(app2) {
         timestamp: (/* @__PURE__ */ new Date()).toISOString(),
         database: {
           connected: database.connected,
-          schemaReady: database.schemaReady
+          schemaReady: database.schemaReady,
+          // Names only, so a failed deploy can be diagnosed without server logs.
+          missingColumns: database.missingColumns,
+          missingPrivileges: database.missingPrivileges
         }
       });
     }
@@ -114197,7 +114214,7 @@ async function runMigrations() {
     `);
     await run("create manual_publications", `
       CREATE TABLE IF NOT EXISTS "manual_publications" (
-        "id" varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+        "id" varchar PRIMARY KEY DEFAULT md5(random()::text || clock_timestamp()::text),
         "profile_id" varchar NOT NULL REFERENCES "researcher_profiles"("id"),
         "title" text NOT NULL,
         "author_names" text,

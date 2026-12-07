@@ -332,7 +332,7 @@ export async function runMigrations(): Promise<void> {
     `);
     await run("create manual_publications", `
       CREATE TABLE IF NOT EXISTS "manual_publications" (
-        "id" varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+        "id" varchar PRIMARY KEY DEFAULT md5(random()::text || clock_timestamp()::text),
         "profile_id" varchar NOT NULL REFERENCES "researcher_profiles"("id"),
         "title" text NOT NULL,
         "author_names" text,

@@ -1542,6 +1542,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         database: {
           connected: database.connected,
           schemaReady: database.schemaReady,
+          // Names only, so a failed deploy can be diagnosed without server logs.
+          missingColumns: database.missingColumns,
+          missingPrivileges: database.missingPrivileges,
         },
       });
     }
