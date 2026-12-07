@@ -507,7 +507,8 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createManualPublication(pub: InsertManualPublication): Promise<ManualPublication> {
-    const [created] = await db.insert(manualPublications).values(pub).returning();
+    // Production has no pgcrypto, so gen_random_uuid() defaults don't exist there.
+    const [created] = await db.insert(manualPublications).values({ id: generateUUID(), ...pub }).returning();
     return created;
   }
 
