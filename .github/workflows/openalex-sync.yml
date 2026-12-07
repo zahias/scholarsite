@@ -22,7 +22,12 @@ jobs:
           SYNC_JOB_TOKEN: ${{ secrets.SYNC_JOB_TOKEN }}
         run: |
           set -euo pipefail
-          test -n "$SYNC_JOB_TOKEN"
+          # The app now runs the sync itself every 6 hours; this job is an
+          # optional extra trigger and only runs when the secret is set.
+          if [ -z "$SYNC_JOB_TOKEN" ]; then
+            echo "SYNC_JOB_TOKEN not set; the app's own scheduler handles syncing."
+            exit 0
+          fi
           curl --fail-with-body --silent --show-error \
             --retry 2 \
             --retry-delay 30 \

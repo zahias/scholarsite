@@ -1556,6 +1556,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   });
 
+  // Every run is recorded so the admin home can show when the scheduled job
+  // last ran; a silent stop (expired token, disabled workflow) was invisible.
+  const runRecordedSync = async () => {
+    const recordRun = (result: Record<string, unknown>) =>
+      storage.upsertSetting('sync_job_last_run', JSON.stringify({ at: new Date().toISOString(), ...result }))
+        .catch((err) => console.error('[SyncJob] Failed to record run:', err));
+    try {
+      const stats = await runScheduledSync();
+      if (stats.alreadyRunning) return stats;
+      await recordRun({ ok: stats.errors === 0, ...stats });
+      if (stats.errors > 0) {
+        sendAdminAlertEmail(`OpenAlex sync: ${stats.errors} portfolio${stats.errors === 1 ? '' : 's'} failed to update`, [
+          `Today's scheduled sync updated ${stats.synced} portfolio(s) and failed on ${stats.errors}.`,
+          'Open the sync board to see which ones and retry them.',
+        ]).catch((err) => console.error('[SyncJob] Failed to send alert email:', err));
+      }
+      return stats;
+    } catch (error) {
+      console.error('[SyncJob] Scheduled synchronization failed:', error);
+      await recordRun({ ok: false, error: error instanceof Error ? error.message : 'Unknown error' });
+      sendAdminAlertEmail('OpenAlex sync failed to run', [
+        "Today's scheduled sync stopped with an error before finishing.",
+        error instanceof Error ? `Error: ${error.message}` : 'Unknown error.',
+      ]).catch((err) => console.error('[SyncJob] Failed to send alert email:', err));
+      throw error;
+    }
+  };
+
   app.post('/api/internal/jobs/openalex-sync', async (req, res) => {
     if (!process.env.SYNC_JOB_TOKEN) {
       console.error('[SyncJob] SYNC_JOB_TOKEN is not configured');
@@ -1566,35 +1594,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.status(401).json({ message: 'Invalid job token' });
     }
 
-    // Every run is recorded so the admin home can show when the scheduled job
-    // last ran; a silent stop (expired token, disabled workflow) was invisible.
-    const recordRun = (result: Record<string, unknown>) =>
-      storage.upsertSetting('sync_job_last_run', JSON.stringify({ at: new Date().toISOString(), ...result }))
-        .catch((err) => console.error('[SyncJob] Failed to record run:', err));
-
     try {
-      const stats = await runScheduledSync();
+      const stats = await runRecordedSync();
       if (stats.alreadyRunning) {
         return res.status(409).json({ message: 'Synchronization already running', ...stats });
       }
-      await recordRun({ ok: stats.errors === 0, ...stats });
-      if (stats.errors > 0) {
-        sendAdminAlertEmail(`OpenAlex sync: ${stats.errors} portfolio${stats.errors === 1 ? '' : 's'} failed to update`, [
-          `Today's scheduled sync updated ${stats.synced} portfolio(s) and failed on ${stats.errors}.`,
-          'Open the sync board to see which ones and retry them.',
-        ]).catch((err) => console.error('[SyncJob] Failed to send alert email:', err));
-      }
       return res.json({ message: 'Scheduled synchronization completed', ...stats });
-    } catch (error) {
-      console.error('[SyncJob] Scheduled synchronization failed:', error);
-      await recordRun({ ok: false, error: error instanceof Error ? error.message : 'Unknown error' });
-      sendAdminAlertEmail('OpenAlex sync failed to run', [
-        "Today's scheduled sync stopped with an error before finishing.",
-        error instanceof Error ? `Error: ${error.message}` : 'Unknown error.',
-      ]).catch((err) => console.error('[SyncJob] Failed to send alert email:', err));
+    } catch {
       return res.status(500).json({ message: 'Scheduled synchronization failed' });
     }
   });
+
+  // The server also runs the sync itself, so portfolios stay current without
+  // the GitHub workflow or its SYNC_JOB_TOKEN secret. runScheduledSync only
+  // touches portfolios that are due (monthly) and holds a Postgres advisory
+  // lock, so extra ticks and several app processes are harmless. Passenger
+  // may stop an idle app; the first request after that restarts it, and the
+  // first tick runs a few minutes later.
+  if (process.env.NODE_ENV === 'production' && process.env.DISABLE_IN_APP_SYNC !== 'true') {
+    const tick = () => {
+      runRecordedSync().catch(() => undefined);
+    };
+    setTimeout(tick, 3 * 60 * 1000).unref();
+    setInterval(tick, 6 * 60 * 60 * 1000).unref();
+  }
 
   // Contact form submission (public)
   app.post('/api/contact', publicWriteRateLimit, async (req, res) => {

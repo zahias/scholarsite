@@ -38,11 +38,11 @@ function SyncHealthCard({ health }: { health: SyncHealth }) {
   const jobAge = daysAgo(health.lastJobRun?.at);
   const problems: string[] = [];
   if (!health.jobConfigured) {
-    problems.push("SYNC_JOB_TOKEN isn't set on the server, so the scheduled job is refused.");
+    problems.push("The in-app sync is turned off (DISABLE_IN_APP_SYNC) and no SYNC_JOB_TOKEN is set, so nothing refreshes portfolios.");
   } else if (jobAge === null) {
-    problems.push("No scheduled run has been recorded yet. If this stays after tomorrow, check the OpenAlex sync GitHub Action and its SYNC_JOB_TOKEN secret.");
+    problems.push("No scheduled run has been recorded yet. The server checks every 6 hours; if this stays after tomorrow, check the server logs.");
   } else if (jobAge > 2) {
-    problems.push(`The scheduled job last ran ${describeAgo(health.lastJobRun?.at)}. It should run daily; check the GitHub Action.`);
+    problems.push(`The scheduled job last ran ${describeAgo(health.lastJobRun?.at)}. It should run every few hours while the site is up; check the server logs.`);
   }
   if (health.lastJobRun && !health.lastJobRun.ok && health.lastJobRun.error) {
     problems.push(`Last run stopped with an error: ${health.lastJobRun.error}`);
