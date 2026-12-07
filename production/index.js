@@ -109005,7 +109005,9 @@ router2.get("/sync/health", isAuthenticated, isAdmin, async (_req, res) => {
       lastJobRun = null;
     }
     return res.json({
-      jobConfigured: !!process.env.SYNC_JOB_TOKEN,
+      // The server runs the sync itself (routes.ts); the token only gates the
+      // optional external trigger.
+      jobConfigured: process.env.DISABLE_IN_APP_SYNC !== "true" || !!process.env.SYNC_JOB_TOKEN,
       lastJobRun,
       lastSuccessfulSyncAt: lastSuccess?.at ?? null,
       failuresLast7Days: Number(failures?.count) || 0,
@@ -112991,6 +112993,29 @@ async function registerRoutes(app2) {
       database: { connected: true, schemaReady: true }
     });
   });
+  const runRecordedSync = async () => {
+    const recordRun = (result) => storage.upsertSetting("sync_job_last_run", JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), ...result })).catch((err) => console.error("[SyncJob] Failed to record run:", err));
+    try {
+      const stats = await runScheduledSync();
+      if (stats.alreadyRunning) return stats;
+      await recordRun({ ok: stats.errors === 0, ...stats });
+      if (stats.errors > 0) {
+        sendAdminAlertEmail(`OpenAlex sync: ${stats.errors} portfolio${stats.errors === 1 ? "" : "s"} failed to update`, [
+          `Today's scheduled sync updated ${stats.synced} portfolio(s) and failed on ${stats.errors}.`,
+          "Open the sync board to see which ones and retry them."
+        ]).catch((err) => console.error("[SyncJob] Failed to send alert email:", err));
+      }
+      return stats;
+    } catch (error) {
+      console.error("[SyncJob] Scheduled synchronization failed:", error);
+      await recordRun({ ok: false, error: error instanceof Error ? error.message : "Unknown error" });
+      sendAdminAlertEmail("OpenAlex sync failed to run", [
+        "Today's scheduled sync stopped with an error before finishing.",
+        error instanceof Error ? `Error: ${error.message}` : "Unknown error."
+      ]).catch((err) => console.error("[SyncJob] Failed to send alert email:", err));
+      throw error;
+    }
+  };
   app2.post("/api/internal/jobs/openalex-sync", async (req, res) => {
     if (!process.env.SYNC_JOB_TOKEN) {
       console.error("[SyncJob] SYNC_JOB_TOKEN is not configured");
@@ -112999,30 +113024,23 @@ async function registerRoutes(app2) {
     if (!hasValidJobToken(req)) {
       return res.status(401).json({ message: "Invalid job token" });
     }
-    const recordRun = (result) => storage.upsertSetting("sync_job_last_run", JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), ...result })).catch((err) => console.error("[SyncJob] Failed to record run:", err));
     try {
-      const stats = await runScheduledSync();
+      const stats = await runRecordedSync();
       if (stats.alreadyRunning) {
         return res.status(409).json({ message: "Synchronization already running", ...stats });
       }
-      await recordRun({ ok: stats.errors === 0, ...stats });
-      if (stats.errors > 0) {
-        sendAdminAlertEmail(`OpenAlex sync: ${stats.errors} portfolio${stats.errors === 1 ? "" : "s"} failed to update`, [
-          `Today's scheduled sync updated ${stats.synced} portfolio(s) and failed on ${stats.errors}.`,
-          "Open the sync board to see which ones and retry them."
-        ]).catch((err) => console.error("[SyncJob] Failed to send alert email:", err));
-      }
       return res.json({ message: "Scheduled synchronization completed", ...stats });
-    } catch (error) {
-      console.error("[SyncJob] Scheduled synchronization failed:", error);
-      await recordRun({ ok: false, error: error instanceof Error ? error.message : "Unknown error" });
-      sendAdminAlertEmail("OpenAlex sync failed to run", [
-        "Today's scheduled sync stopped with an error before finishing.",
-        error instanceof Error ? `Error: ${error.message}` : "Unknown error."
-      ]).catch((err) => console.error("[SyncJob] Failed to send alert email:", err));
+    } catch {
       return res.status(500).json({ message: "Scheduled synchronization failed" });
     }
   });
+  if (process.env.NODE_ENV === "production" && process.env.DISABLE_IN_APP_SYNC !== "true") {
+    const tick = () => {
+      runRecordedSync().catch(() => void 0);
+    };
+    setTimeout(tick, 3 * 60 * 1e3).unref();
+    setInterval(tick, 6 * 60 * 60 * 1e3).unref();
+  }
   app2.post("/api/contact", publicWriteRateLimit, async (req, res) => {
     console.log("[Contact] Received contact form submission");
     try {

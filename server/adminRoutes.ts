@@ -190,7 +190,9 @@ router.get("/sync/health", isAuthenticated, isAdmin, async (_req: Request, res: 
     try { lastJobRun = lastRunSetting?.settingValue ? JSON.parse(lastRunSetting.settingValue) : null; } catch { lastJobRun = null; }
 
     return res.json({
-      jobConfigured: !!process.env.SYNC_JOB_TOKEN,
+      // The server runs the sync itself (routes.ts); the token only gates the
+      // optional external trigger.
+      jobConfigured: process.env.DISABLE_IN_APP_SYNC !== 'true' || !!process.env.SYNC_JOB_TOKEN,
       lastJobRun,
       lastSuccessfulSyncAt: lastSuccess?.at ?? null,
       failuresLast7Days: Number(failures?.count) || 0,
