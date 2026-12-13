@@ -13,23 +13,23 @@ import { PRICING } from "@shared/pricing";
 export const marketingFeatures = [
   {
     icon: RefreshCw,
-    title: "Auto-Sync Publications",
-    description: "Your profile checks OpenAlex monthly for newly indexed publications - no manual entry or copy-paste.",
+    title: "New papers appear on their own",
+    description: "Once a month we check OpenAlex for anything new under your name and add it. You never paste a citation.",
   },
   {
     icon: BarChart3,
-    title: "Citation Analytics",
-    description: "Interactive citation trends, h-index growth, and publication timelines show your impact at a glance.",
+    title: "Citations by year",
+    description: "Citation counts, h-index and a publication timeline, taken from OpenAlex. We say where the numbers come from and where they fall short.",
   },
   {
     icon: Globe,
-    title: "Shareable Academic URL",
-    description: "Use yourname.scholar.name or connect your own domain for grants, conferences, and email signatures.",
+    title: "An address with your name in it",
+    description: "yourname.scholar.name, or your own domain on the Pro plan. Short enough for an email signature.",
   },
   {
     icon: Palette,
-    title: "Customizable Themes",
-    description: "Choose a professionally designed theme that fits your academic identity and personal brand.",
+    title: "Themes",
+    description: "Pick the colours and look of your site. Switch any time without losing anything.",
   },
   {
     icon: Users,
@@ -39,7 +39,7 @@ export const marketingFeatures = [
   {
     icon: Download,
     title: "Research Passport",
-    description: "Download a polished summary for tenure packets, grant appendices, and job applications.",
+    description: "A one-page PDF summary for tenure files, grant appendices and job applications.",
   },
   {
     icon: ShieldCheck,
@@ -61,7 +61,7 @@ export const pricingPlans = [
     monthlyPrice: PRICING.starter.monthly,
     yearlyPrice: PRICING.starter.yearly,
     yearlySavings: 24,
-    description: "Perfect for individual researchers",
+    description: "Your site at yourname.scholar.name",
     features: [
       "scholar.name subdomain",
       "Publication analytics",
@@ -76,13 +76,13 @@ export const pricingPlans = [
     monthlyPrice: PRICING.pro.monthly,
     yearlyPrice: PRICING.pro.yearly,
     yearlySavings: 48,
-    description: "For established academics",
+    description: "Adds your own domain and the PDF summary",
     features: [
       "Everything in Starter",
       "Custom domain (yourname.com)",
       "Research Passport download",
       "Priority support",
     ],
-    highlighted: true,
+    highlighted: false,
   },
 ] as const;

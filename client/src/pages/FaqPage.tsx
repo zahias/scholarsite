@@ -37,7 +37,6 @@ export default function FaqPage() {
         {/* Hero */}
         <section className="public-masthead">
           <div className="public-masthead-inner">
-            <span className="public-eyebrow">Support</span>
             <h1 className="public-title">
               Frequently asked questions
             </h1>
