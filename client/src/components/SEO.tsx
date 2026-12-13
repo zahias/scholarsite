@@ -61,11 +61,11 @@ export default function SEO({
       canonical.setAttribute('href', url);
     }
     // Use provided image or default OG image
-    const ogImage = image || 'https://scholar.name/og-image.svg';
+    const ogImage = image || 'https://scholar.name/og-image.png';
     updateMetaTag('meta[property="og:image"]', 'property', ogImage);
     updateMetaTag('meta[property="og:image:width"]', 'property', '1200');
     updateMetaTag('meta[property="og:image:height"]', 'property', '630');
-    updateMetaTag('meta[property="og:image:alt"]', 'property', image ? `${author || 'Researcher'} profile picture` : 'Scholar.name - Professional Research Portfolios');
+    updateMetaTag('meta[property="og:image:alt"]', 'property', image ? `${author || 'Researcher'} profile picture` : 'Scholar.name — academic websites built from OpenAlex');
 
     // Twitter Card tags
     updateMetaTag('meta[name="twitter:card"]', 'name', image ? 'summary_large_image' : 'summary');

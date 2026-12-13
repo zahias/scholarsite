@@ -18,7 +18,7 @@ export interface PageMeta {
   description: string;
   image?: string;
   url: string;
-  type?: "website" | "profile";
+  type?: "website" | "profile" | "article";
 }
 
 function escapeHtml(value: string): string {

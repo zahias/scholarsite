@@ -111786,6 +111786,76 @@ function renderIndexHtml(meta) {
   </head>`);
 }
 
+// shared/marketingMeta.ts
+var DEFAULT_SHARE_IMAGE = "https://scholar.name/og-image.png";
+var MARKETING_META = {
+  "/features": {
+    title: "Features \u2014 Scholar.name",
+    description: "What a Scholar.name site does on its own (publications, citations, your own address) and what it leaves to you."
+  },
+  "/pricing": {
+    title: "Pricing \u2014 Scholar.name",
+    description: "Two plans for a research website at your own address. Both are free for 14 days."
+  },
+  "/faq": {
+    title: "FAQ \u2014 Scholar.name",
+    description: "Where the data comes from, how matching works for common names, custom domains, cancelling and more."
+  },
+  "/about": {
+    title: "About Scholar.name",
+    description: "Why Scholar.name exists, where its publication data comes from, what it gets wrong, and how to reach us."
+  },
+  "/contact": {
+    title: "Contact \u2014 Scholar.name",
+    description: "Get help with your Scholar.name account, plan or site."
+  },
+  "/demo": {
+    title: "Example site \u2014 Scholar.name",
+    description: "An example Scholar.name site, built from a public OpenAlex record."
+  },
+  "/signup": {
+    title: "Sign up \u2014 Scholar.name",
+    description: "Your site at yourname.scholar.name, built from your OpenAlex record. 14 days free."
+  },
+  "/privacy": {
+    title: "Privacy Policy \u2014 Scholar.name",
+    description: "How Scholar.name collects, uses and protects your personal information."
+  },
+  "/terms": {
+    title: "Terms of Service \u2014 Scholar.name",
+    description: "The terms that govern your use of Scholar.name."
+  },
+  "/blog": {
+    title: "Blog \u2014 Scholar.name",
+    description: "Guides on personal research sites, citation metrics and what search committees look at."
+  },
+  "/blog/google-scholar-vs-scholar-name": {
+    title: "Google Scholar Profile vs. Scholar.name: Which Is Better for Researchers?",
+    description: "Google Scholar is the default for academics, but it was never designed as a portfolio. What it can't do, and how Scholar.name fills the gap.",
+    type: "article"
+  },
+  "/blog/what-is-h-index": {
+    title: "What Is an H-Index and How Do You Track It?",
+    description: "What the h-index means, how it's calculated, and how to keep track of yours.",
+    type: "article"
+  },
+  "/blog/how-to-create-academic-portfolio": {
+    title: "How to Create an Academic Portfolio Website (Step by Step)",
+    description: "What to include in an academic portfolio site, which tools to choose, and how to keep it current.",
+    type: "article"
+  },
+  "/blog/best-website-builders-researchers": {
+    title: "Best Personal Website Builders for Researchers in 2026",
+    description: "WordPress, Squarespace, Google Sites, ORCID and Scholar.name compared on setup time, cost, design and upkeep.",
+    type: "article"
+  },
+  "/blog/academic-cv-vs-research-portfolio": {
+    title: "Academic CV vs. Research Portfolio Website: What's the Difference?",
+    description: "Your CV and your website serve different readers at different moments. How to think about both.",
+    type: "article"
+  }
+};
+
 // shared/formatName.ts
 var LOWERCASE_PARTICLES = /* @__PURE__ */ new Set(["de", "van", "von", "der", "den", "el", "al", "bin", "ibn", "da", "di", "du", "la", "le"]);
 function titleCaseName(name) {
@@ -112424,6 +112494,24 @@ async function registerRoutes(app2) {
       next();
     }
   });
+  app2.get(Object.keys(MARKETING_META), (req, res, next) => {
+    try {
+      if (!req.isMarketingSite) return next();
+      const meta = MARKETING_META[req.path.replace(/\/$/, "")];
+      if (!meta) return next();
+      const html = renderIndexHtml({
+        title: meta.title,
+        description: meta.description,
+        image: DEFAULT_SHARE_IMAGE,
+        url: `https://scholar.name${req.path.replace(/\/$/, "")}`,
+        type: meta.type || "website"
+      });
+      res.set("Content-Type", "text/html");
+      res.send(html);
+    } catch (error) {
+      next();
+    }
+  });
   const KNOWN_MARKETING_HOSTNAMES = ["localhost", "127.0.0.1", "scholar.name", "www.scholar.name", "scholarname.com", "www.scholarname.com"];
   app2.get("/", async (req, res, next) => {
     try {
@@ -112438,7 +112526,18 @@ async function registerRoutes(app2) {
         res.status(404).set("Content-Type", "text/html").send(html2);
         return;
       }
-      if (!req.tenant || req.isMarketingSite) return next();
+      if (req.isMarketingSite) {
+        const html2 = renderIndexHtml({
+          title: "Scholar.name \u2014 Academic Portfolio Website for Researchers",
+          description: "A website at yourname.scholar.name, built from your OpenAlex record and checked for new papers every month. 14 days free.",
+          image: DEFAULT_SHARE_IMAGE,
+          url: "https://scholar.name"
+        });
+        res.set("Content-Type", "text/html");
+        res.send(html2);
+        return;
+      }
+      if (!req.tenant) return next();
       const profile = await storage.getResearcherProfileByTenant(req.tenant.id).catch(() => null);
       if (!profile || !profile.openalexId || !profile.isPublic || !tenantIsPubliclyVisible(req.tenant)) {
         res.set("X-Robots-Tag", "noindex");

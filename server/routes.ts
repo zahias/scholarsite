@@ -22,6 +22,7 @@ import { runScheduledSync } from "./services/syncScheduler";
 import { checkDatabaseHealth } from "./dbHealth";
 import { pool } from "./db";
 import { renderIndexHtml } from "./renderIndexHtml";
+import { MARKETING_META, DEFAULT_SHARE_IMAGE } from "@shared/marketingMeta";
 import { manualToPublication } from "./manualPublications";
 import { titleCaseName } from "@shared/formatName";
 
@@ -833,6 +834,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Server-rendered <head> for public marketing and blog pages, so crawlers
+  // and link previews see each page's own title instead of the homepage's.
+  app.get(Object.keys(MARKETING_META), (req, res, next) => {
+    try {
+      if (!req.isMarketingSite) return next();
+      const meta = MARKETING_META[req.path.replace(/\/$/, "")];
+      if (!meta) return next();
+      const html = renderIndexHtml({
+        title: meta.title,
+        description: meta.description,
+        image: DEFAULT_SHARE_IMAGE,
+        url: `https://scholar.name${req.path.replace(/\/$/, "")}`,
+        type: meta.type || "website",
+      });
+      res.set('Content-Type', 'text/html');
+      res.send(html);
+    } catch (error) {
+      next();
+    }
+  });
+
   const KNOWN_MARKETING_HOSTNAMES = ["localhost", "127.0.0.1", "scholar.name", "www.scholar.name", "scholarname.com", "www.scholarname.com"];
   app.get('/', async (req, res, next) => {
     try {
@@ -849,7 +871,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
         res.status(404).set('Content-Type', 'text/html').send(html);
         return;
       }
-      if (!req.tenant || req.isMarketingSite) return next();
+      if (req.isMarketingSite) {
+        const html = renderIndexHtml({
+          title: "Scholar.name — Academic Portfolio Website for Researchers",
+          description: "A website at yourname.scholar.name, built from your OpenAlex record and checked for new papers every month. 14 days free.",
+          image: DEFAULT_SHARE_IMAGE,
+          url: "https://scholar.name",
+        });
+        res.set('Content-Type', 'text/html');
+        res.send(html);
+        return;
+      }
+      if (!req.tenant) return next();
       const profile = await storage.getResearcherProfileByTenant(req.tenant.id).catch(() => null);
       if (!profile || !profile.openalexId || !profile.isPublic || !tenantIsPubliclyVisible(req.tenant)) {
         // An unlinked, hidden or not-yet-approved site shows a "coming soon"
