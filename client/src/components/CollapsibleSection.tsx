@@ -56,7 +56,7 @@ export default function CollapsibleSection({
           {icon && (
             <span style={{ color: "#FFC72E", display: "flex", alignItems: "center" }}>{icon}</span>
           )}
-          <span style={{ fontFamily: "var(--font-serif)", fontSize: "clamp(17px,2vw,21px)", fontWeight: 500, color: "#0B1F3A", letterSpacing: "-0.01em" }}>
+          <span style={{ fontFamily: "'Newsreader', serif", fontSize: "clamp(17px,2vw,21px)", fontWeight: 500, color: "#0B1F3A", letterSpacing: "-0.01em" }}>
             {title}
           </span>
           {badge}

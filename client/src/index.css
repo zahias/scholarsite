@@ -4,8 +4,8 @@
 
 :root {
   /* Premium Academic Color System - Light & Professional */
-  --font-sans: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
-  --font-serif: 'Newsreader Variable', 'Newsreader', ui-serif, Georgia, serif;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Newsreader', ui-serif, Georgia, serif;
 
   /* ===== SCHOLARLY CURATOR DESIGN TOKENS ===== */
   /* Surface tiers — use for section boundaries instead of 1px borders */
@@ -898,7 +898,7 @@
 
 /* ── Observatory: Blog post body ──────────────────────────── */
 .post-lede::first-letter {
-  font-family: var(--font-serif);
+  font-family: 'Newsreader', serif;
   font-size: 4.2em;
   line-height: .82;
   float: left;
@@ -926,7 +926,7 @@
   border-left: 4px solid #FFC72E;
   margin: 28px 0;
   padding: 4px 0 4px 24px;
-  font-family: var(--font-serif);
+  font-family: 'Newsreader', serif;
   font-style: italic;
   font-size: 1.2em;
   color: #0B1F3A;

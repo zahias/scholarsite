@@ -48,15 +48,7 @@ Users told us the site "looks like it was made by an AI". These patterns were th
 - Invented example people or numbers. Show real, consented data or nothing
 - Claims nobody can check ("Secure & private", "SSL Secured", "trusted by leading institutions")
 
-The full plan is the Claude Doc "scholar.name: from AI-generic to agency-grade".
-
-### v2 redesign: flag, tokens, tests
-
-- **Flag:** the new design is built behind `<html data-design="v2">` (`client/src/lib/designFlag.ts`). Off by default. Visit any page with `?design=v2` to turn it on for yourself (cookie), `?design=v1` to turn it off. Build with `VITE_DESIGN_V2=1` to turn it on for everyone.
-- **Tokens:** `client/src/styles/tokens-v2.css`, scoped to `[data-design="v2"]`. New v2 styles must be scoped the same way until launch.
-- **Fonts:** self-hosted via `@fontsource-variable` (imported in `main.tsx`), all subsets including Latin Extended for names with diacritics. No Google Fonts requests.
-- **Visual tests:** `npm run build:light && npm run test:visual`. Baselines live in `tests/visual/__screenshots__`. A redesign change behind the flag must leave them passing; update them (`npx playwright test --update-snapshots`) only for an intended v1 change.
-- **Share image:** `client/public/og-image.png` (1200×630). Marketing pages get their title, description and share image from `shared/marketingMeta.ts`, rendered on the server.
+The full plan is the Claude Doc "scholar.name: from AI-generic to agency-grade". A new visual system replaces this file in Phase 1.
 
 ### Retired Colors — Do NOT Use
 
@@ -86,7 +78,7 @@ Never use raw Tailwind color classes without a `dark:` variant:
 | Body | Inter | 400 | `text-sm` → `text-base` |
 | Captions | Inter | 500 | `text-xs` |
 
-Fonts are self-hosted via `@fontsource-variable` packages imported in `client/src/main.tsx`. The active display serif is `Newsreader`; do not introduce a second serif without approval.
+Fonts loaded via Google Fonts `@import` in `client/src/index.css`. The active display serif is `Newsreader`; do not introduce a second serif without approval.
 
 ---
 
