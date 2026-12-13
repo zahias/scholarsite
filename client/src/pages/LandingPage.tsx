@@ -93,8 +93,10 @@ const structuredData = {
 };
 
 // ───── Component ─────
-// Set VITE_DEMO_PROFILE_PATH at build time to a claimed, fully set-up
-// showcase portfolio; the fallback is a public OpenAlex preview.
+// The example site is a public OpenAlex preview of a well-known researcher
+// who has died (see EXAMPLE_PROFILES in ResearcherProfile.tsx, which swaps the
+// "Claim this profile" banner for an "example site" note). Set
+// VITE_DEMO_PROFILE_PATH at build time to point somewhere else.
 const DEMO_PROFILE_PATH: string = import.meta.env.VITE_DEMO_PROFILE_PATH || "/researcher/A5037710835";
 
 export default function LandingPage() {
@@ -194,7 +196,7 @@ export default function LandingPage() {
                 className="font-serif font-medium text-white mb-5 leading-[1.04] tracking-[-0.02em]"
                 style={{ fontSize: "clamp(40px,5.6vw,74px)" }}
               >
-                Your faculty page was last edited in 2019.
+                Your research, one link, always up to date
               </h1>
 
               <p className="mb-8 text-white/75 text-lg max-w-[620px] mx-auto leading-[1.55]">

@@ -11,6 +11,13 @@ import EmptyState from "@/components/EmptyState";
 import { titleCaseName } from "@shared/formatName";
 import { trackProfileEvent } from "@/lib/profileViewTracking";
 
+// Public OpenAlex previews used as the landing page's example site. These are
+// well-known researchers who have died, so nobody can claim them: the claim
+// banner is replaced with a note saying it's an example built from public data.
+const EXAMPLE_PROFILES: Record<string, { lifespan: string }> = {
+  A5037710835: { lifespan: "1918\u20131988" }, // Richard P. Feynman
+};
+
 function ResearcherProfileInner() {
   const { id } = useParams();
   const [, navigate] = useLocation();
@@ -121,7 +128,15 @@ function ResearcherProfileInner() {
   const displayName = titleCaseName(profile?.displayName) || titleCaseName(researcher?.display_name) || "Researcher";
   const isPreview = !!researcherData?.isPreview;
   const claimState = researcherData?.claimState || (isPreview ? "unclaimed" : "active");
-  const previewBanner = claimState === "inactive"
+  const exampleProfile = isPreview && claimState === "unclaimed" ? EXAMPLE_PROFILES[openalexId] : undefined;
+  const previewBanner = exampleProfile
+    ? {
+        desktop: `An example site, built from ${displayName}'s public OpenAlex record (${exampleProfile.lifespan}). Not affiliated with Scholar.name.`,
+        mobile: `Example site from ${displayName}'s public record.`,
+        action: "Build mine",
+        onClick: () => { window.scrollTo(0, 0); navigate("/"); },
+      }
+    : claimState === "inactive"
     ? {
         // Don't announce to visitors that the owner's plan lapsed.
         desktop: "Showing this researcher's public OpenAlex record.",
