@@ -1731,7 +1731,7 @@ export default function ResearcherDashboard() {
           return (
             <div style={{ background: "#FFF3E0", borderBottom: "1px solid #FF9800", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
               <span style={{ fontSize: 14, color: "#E65100", fontWeight: 600 }}>
-                🔔 Your free trial has ended. Choose a plan to keep your portfolio live.
+                Your free trial has ended. Choose a plan to keep your portfolio live.
               </span>
               <button
                 onClick={() => { window.scrollTo(0, 0); navigate(upgradeUrl); }}
@@ -1746,7 +1746,7 @@ export default function ResearcherDashboard() {
           return (
             <div style={{ background: "#FFF8E1", borderBottom: "1px solid #FFC72E", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
               <span style={{ fontSize: 14, color: "#5D4037" }}>
-                ⏳ <strong>{daysLeft} day{daysLeft !== 1 ? "s" : ""}</strong> left in your free trial.
+                <strong>{daysLeft} day{daysLeft !== 1 ? "s" : ""}</strong> left in your free trial.
               </span>
               <button
                 onClick={() => { window.scrollTo(0, 0); navigate(upgradeUrl); }}
@@ -1760,7 +1760,7 @@ export default function ResearcherDashboard() {
         return (
           <div style={{ background: "rgba(11,31,58,.04)", borderBottom: "1px solid rgba(11,31,58,.08)", padding: "8px 16px", display: "flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
             <span style={{ fontSize: 13, color: "#44474D" }}>
-              🎉 Free trial active — <strong>{daysLeft} days</strong> remaining.
+              Free trial: <strong>{daysLeft} days</strong> left.
             </span>
             <button
               onClick={() => { window.scrollTo(0, 0); navigate(upgradeUrl); }}
