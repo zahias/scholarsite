@@ -14,8 +14,6 @@ import { useState, useMemo } from "react";
 interface PublicationsProps {
   openalexId: string;
   inline?: boolean;
-  preview?: boolean;
-  topicFilter?: [string, (value: string) => void];
   // Already-loaded profile data; used as-is for portfolios without an OpenAlex ID.
   fallbackData?: any;
 }
@@ -25,9 +23,7 @@ function doiHref(doi: string): string {
   return /^https?:\/\//i.test(doi) ? doi : `https://doi.org/${doi}`;
 }
 
-export default function Publications({ openalexId, inline = false, preview = false, topicFilter, fallbackData }: PublicationsProps) {
-  const localFilter = useState("");
-  const [topic, setTopic] = topicFilter ?? localFilter;
+export default function Publications({ openalexId, inline = false, fallbackData }: PublicationsProps) {
   const [searchTerm, setSearchTerm] = useState("");
   // Citations-first puts a researcher's most-impactful work at the top by
   // default instead of whatever was published most recently (which is often
@@ -38,7 +34,7 @@ export default function Publications({ openalexId, inline = false, preview = fal
   const [openAccessFilter, setOpenAccessFilter] = useState<"all" | "open" | "closed">("all");
   const [publicationTypeFilter, setPublicationTypeFilter] = useState<string>("all");
   const [showAll, setShowAll] = useState(false);
-  const INITIAL_COUNT = preview ? 3 : 10;
+  const INITIAL_COUNT = 10;
   const LOAD_MORE_COUNT = 20;
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
 
@@ -127,7 +123,7 @@ export default function Publications({ openalexId, inline = false, preview = fal
 
   // Filter and sort publications
   const filteredAndSortedPublications = useMemo(() => {
-    let filtered = publications.filter(pub => !topic || pub.topics?.includes(topic));
+    let filtered = [...publications];
 
     // Apply search filter
     if (searchTerm) {
@@ -188,7 +184,7 @@ export default function Publications({ openalexId, inline = false, preview = fal
     });
 
     return filtered;
-  }, [publications, topic, searchTerm, sortBy, sortOrder, yearFilter, openAccessFilter, publicationTypeFilter]);
+  }, [publications, searchTerm, sortBy, sortOrder, yearFilter, openAccessFilter, publicationTypeFilter]);
 
   // Get unique years for filter dropdown
   const availableYears = useMemo(() => {
@@ -249,8 +245,7 @@ export default function Publications({ openalexId, inline = false, preview = fal
       )}
 
       {/* Featured Publications Section */}
-      {topic && <Button variant="outline" className="mb-4 h-auto whitespace-normal break-words max-w-full" onClick={() => setTopic("")}>Remove topic: {topic} ×</Button>}
-      {!topic && !searchTerm && yearFilter === "all" && openAccessFilter === "all" && publicationTypeFilter === "all" && featuredPublications.length > 0 && (
+      {featuredPublications.length > 0 && (
         <div className="mb-8">
           <h3 className="text-xl font-serif font-bold text-midnight dark:text-white mb-4 flex items-center gap-2">
             <Star className="w-5 h-5 text-warm fill-warm" />
@@ -348,7 +343,7 @@ export default function Publications({ openalexId, inline = false, preview = fal
                 <Button
                   variant="outline"
                   onClick={() => {
-                    setTopic(""); setSearchTerm("");
+                    setSearchTerm("");
                     setYearFilter("all");
                     setOpenAccessFilter("all");
                     setPublicationTypeFilter("all");
@@ -439,7 +434,7 @@ export default function Publications({ openalexId, inline = false, preview = fal
           action={{
             label: "Clear Filters",
             onClick: () => {
-              setTopic(""); setSearchTerm("");
+              setSearchTerm("");
               setYearFilter("all");
               setOpenAccessFilter("all");
               setPublicationTypeFilter("all");
@@ -488,12 +483,9 @@ export default function Publications({ openalexId, inline = false, preview = fal
                     {publication.topics && publication.topics.length > 0 && (
                       <div className="flex flex-wrap gap-2">
                         {(publication.topics as string[]).slice(0, 3).map((topic, topicIndex) => (
-                          <button type="button" onClick={() => {
-                            setTopic(topic);
-                            document.getElementById("publications")?.scrollIntoView();
-                          }} key={topicIndex} className="bg-primary/10 text-primary text-xs px-2 py-1 rounded" data-testid={`tag-topic-${index}-${topicIndex}`}>
+                          <span key={topicIndex} className="bg-primary/10 text-primary text-xs px-2 py-1 rounded" data-testid={`tag-topic-${index}-${topicIndex}`}>
                             {topic}
-                          </button>
+                          </span>
                         ))}
                       </div>
                     )}

@@ -1,6 +1,5 @@
-import Wordmark from "@/components/Wordmark";
 import { Link } from "wouter";
-import { Lock } from "lucide-react";
+import { BookOpen, Lock } from "lucide-react";
 
 interface GlobalFooterProps {
   mode?: "landing" | "app";
@@ -20,7 +19,8 @@ export default function GlobalFooter({ mode = "landing" }: GlobalFooterProps) {
               {/* Brand */}
               <div>
                 <div className="flex items-center mb-4">
-                  <Wordmark inverse />
+                  <BookOpen className="h-6 w-6 text-secondary-container mr-2" />
+                  <span className="font-semibold font-headline text-white">Scholar.name</span>
                 </div>
                 <p className="text-sm text-white/70 mb-4">
                   Professional research portfolios for academics. Auto-syncs with OpenAlex.

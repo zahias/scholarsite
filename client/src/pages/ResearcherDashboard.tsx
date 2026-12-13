@@ -1,4 +1,3 @@
-import Wordmark from "@/components/Wordmark";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -1656,7 +1655,12 @@ export default function ResearcherDashboard() {
         <div style={{ maxWidth: 900, margin: "0 auto", padding: "0 24px", height: 60, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           {/* Logo */}
           <a href="/" style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none" }}>
-            <Wordmark />
+            <span style={{ width: 32, height: 32, borderRadius: 8, background: "#0B1F3A", display: "grid", placeItems: "center", flexShrink: 0 }}>
+              <BookOpen size={16} style={{ color: "#FFC72E" }} />
+            </span>
+            <span style={{ fontFamily: "'Newsreader', serif", fontSize: 18, fontWeight: 500, color: "#0B1F3A", letterSpacing: "-0.01em" }}>
+              Scholar<span style={{ color: "#FFC72E" }}>.name</span>
+            </span>
           </a>
 
           {/* Right side */}
@@ -1727,7 +1731,7 @@ export default function ResearcherDashboard() {
           return (
             <div style={{ background: "#FFF3E0", borderBottom: "1px solid #FF9800", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
               <span style={{ fontSize: 14, color: "#E65100", fontWeight: 600 }}>
-                Your trial has ended. Choose a plan to restore access. Public visibility also requires approval.
+                🔔 Your free trial has ended. Choose a plan to keep your portfolio live.
               </span>
               <button
                 onClick={() => { window.scrollTo(0, 0); navigate(upgradeUrl); }}
@@ -1742,7 +1746,7 @@ export default function ResearcherDashboard() {
           return (
             <div style={{ background: "#FFF8E1", borderBottom: "1px solid #FFC72E", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
               <span style={{ fontSize: 14, color: "#5D4037" }}>
-                <strong>{daysLeft} day{daysLeft !== 1 ? "s" : ""}</strong> left in your free trial.
+                ⏳ <strong>{daysLeft} day{daysLeft !== 1 ? "s" : ""}</strong> left in your free trial.
               </span>
               <button
                 onClick={() => { window.scrollTo(0, 0); navigate(upgradeUrl); }}
@@ -1756,7 +1760,7 @@ export default function ResearcherDashboard() {
         return (
           <div style={{ background: "rgba(11,31,58,.04)", borderBottom: "1px solid rgba(11,31,58,.08)", padding: "8px 16px", display: "flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
             <span style={{ fontSize: 13, color: "#44474D" }}>
-              Free trial active — <strong>{daysLeft} days</strong> remaining.
+              🎉 Free trial active — <strong>{daysLeft} days</strong> remaining.
             </span>
             <button
               onClick={() => { window.scrollTo(0, 0); navigate(upgradeUrl); }}

@@ -1,4 +1,3 @@
-import Wordmark from "@/components/Wordmark";
 import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -11,8 +10,7 @@ import SEO from "@/components/SEO";
 import {
   ArrowLeft, ArrowRight, CheckCircle, Eye, EyeOff, Loader2, Search, BookOpen, ExternalLink,
 } from "lucide-react";
-import { normalizeLookup } from "@shared/authorLookup";
-import { TRIAL_TERMS } from "@shared/pricing";
+import { PRICING } from "@shared/pricing";
 import { suggestSubdomain } from "@shared/subdomain";
 import SiteAddressField, { type SiteAddressStatus } from "@/components/SiteAddressField";
 
@@ -84,15 +82,40 @@ const STRENGTH_LABELS = ["", "Weak", "Fair", "Strong"];
 function BenefitsPanel() {
   return (
     <div className="signup-benefits-grid rounded-r-2xl overflow-hidden flex flex-col justify-between px-10 py-12">
+      {/* Mini profile preview */}
       <div>
-        <h2 className="font-serif text-3xl text-white mb-6">From your byline to your website</h2>
-        <p className="text-white/90 mb-8">Choose an address and check your author record. You can edit your site while we review your request.</p>
+        <div className="bg-white/[.06] border border-white/10 rounded-[14px] px-[22px] py-5 mb-9">
+          <div className="flex items-center gap-3 mb-3.5">
+            <div className="w-11 h-11 rounded-full bg-[linear-gradient(135deg,#FFC72E,#FFB700)] grid place-items-center">
+              <span className="font-serif text-lg text-midnight font-bold italic">J</span>
+            </div>
+            <div>
+              <div className="text-white font-semibold text-sm">Jane Smith, PhD</div>
+              <div className="text-white/55 text-xs">jane-smith.scholar.name</div>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-2 mb-3">
+            {[["142", "h-index"], ["412", "papers"], ["189k", "citations"]].map(([val, label]) => (
+              <div key={label} className="bg-white/[.08] rounded-lg px-2.5 py-2 text-center">
+                <div className="font-serif text-lg text-warm font-semibold leading-none">{val}</div>
+                <div className="text-[10px] text-white/50 uppercase tracking-[.1em] mt-0.5">{label}</div>
+              </div>
+            ))}
+          </div>
+          <div className="flex gap-1.5 flex-wrap">
+            {["CRISPR", "Gene Editing", "Biochemistry"].map((t) => (
+              <span key={t} className="text-[10.5px] bg-warm/15 text-warm px-2 py-[3px] rounded-full border border-warm/25">{t}</span>
+            ))}
+          </div>
+        </div>
+
         {/* Benefits list */}
         <div className="flex flex-col gap-4">
           {[
             ["Auto-sync publications", "Linked to OpenAlex — checked monthly for newly indexed works."],
             ["Your own address", "A link like your-name.scholar.name for your email signature and CV."],
             ["Citation analytics", "Track your h-index, i10, and citation trends over time."],
+            ["14-day free trial", `Full access, no credit card required. Starter from $${PRICING.starter.monthly}/mo after.`],
           ].map(([title, desc]) => (
             <div key={title as string} className="flex gap-3 items-start">
               <div className="w-[22px] h-[22px] rounded-full bg-warm/15 border border-warm/30 grid place-items-center shrink-0 mt-px">
@@ -100,7 +123,7 @@ function BenefitsPanel() {
               </div>
               <div>
                 <div className="text-[13.5px] text-white font-semibold mb-0.5">{title}</div>
-                <div className="text-sm text-white/85 leading-normal">{desc}</div>
+                <div className="text-[12.5px] text-white/55 leading-normal">{desc}</div>
               </div>
             </div>
           ))}
@@ -124,7 +147,6 @@ export default function SignupPage() {
     return /^A\d{4,15}$/i.test(raw) ? raw.toUpperCase() : null;
   });
 
-  const [confirmedClaim, setConfirmedClaim] = useState(false);
   const [step, setStep] = useState(1);
   const totalSteps = claimId ? 1 : 2;
 
@@ -213,14 +235,14 @@ export default function SignupPage() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const { data: searchResults, isError: lookupFailed, isLoading: isSearching } = useQuery<SearchResponse>({
+  const { data: searchResults, isLoading: isSearching } = useQuery<SearchResponse>({
     queryKey: ["/api/openalex/autocomplete", debouncedQuery],
     queryFn: async () => {
       const response = await fetch(`/api/openalex/autocomplete?q=${encodeURIComponent(debouncedQuery)}`);
       if (!response.ok) throw new Error("Search failed");
       return response.json();
     },
-    enabled: !!normalizeLookup(debouncedQuery),
+    enabled: debouncedQuery.length >= 2,
   });
 
   const signupMutation = useMutation({
@@ -276,7 +298,6 @@ export default function SignupPage() {
       document.querySelector<HTMLInputElement>('[data-testid="input-site-address"]')?.focus();
     }
     const valid = formValid && siteAddressValid;
-    if (claimId && !confirmedClaim) return;
     if (valid && claimId && selectedAuthor) {
       signupMutation.mutate({ ...form.getValues(), openalexId: selectedAuthor.id });
       return;
@@ -338,16 +359,17 @@ export default function SignupPage() {
     <div className="auth-page-shell">
       <SEO
         title="Sign Up — Scholar.name"
-        description="Start a free trial of your academic portfolio on Scholar.name. Showcase publications, citations, and career milestones."
+        description="Create your free academic portfolio on Scholar.name. Showcase publications, citations, and career milestones."
         url="https://scholar.name/signup"
         type="website"
       />
 
       {/* Auth nav */}
-      <nav className="bg-[#faf8f1] border-b border-midnight/[.08] sticky top-0 z-50">
-        <div className="max-w-[1200px] mx-auto px-4 py-2.5 flex flex-wrap gap-2 items-center justify-between">
+      <nav className="bg-white/90 backdrop-blur-[14px] border-b border-midnight/[.08] sticky top-0 z-50">
+        <div className="max-w-[1200px] mx-auto px-8 py-2.5 flex items-center justify-between">
           <a href="/" className="flex items-center gap-2.5 font-serif text-lg font-semibold text-midnight no-underline">
-            <Wordmark />
+            <BookOpen size={22} className="text-midnight" />
+            Scholar.name
           </a>
           <span className="text-[13.5px] text-[#44474D]">
             Already a member?{" "}
@@ -480,15 +502,10 @@ export default function SignupPage() {
                       <a href="/privacy" className="text-midnight underline decoration-warm">Privacy Policy</a>.
                     </p>
 
-                    {claimId && <label className="block mb-4 text-sm text-midnight">
-                      <input type="checkbox" checked={confirmedClaim} required
-                        onChange={e => setConfirmedClaim(e.target.checked)} /> I have checked the publications and this is my author record.
-                    </label>}
-                    <p className="text-sm mb-4 text-midnight">{TRIAL_TERMS}</p>
-                    <button type="submit" disabled={signupMutation.isPending || (!!claimId && (!selectedAuthor || !confirmedClaim))} className="w-full px-5 py-3 bg-midnight text-white rounded-lg text-sm font-semibold border-none cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">
+                    <button type="submit" disabled={signupMutation.isPending || (!!claimId && !selectedAuthor)} className="w-full px-5 py-3 bg-midnight text-white rounded-lg text-sm font-semibold border-none cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">
                       {signupMutation.isPending
                         ? <><Loader2 size={15} className="animate-spin" /> Creating account...</>
-                        : claimId ? <>Start my 14-day trial <ArrowRight size={15} /></> : <>Continue <ArrowRight size={15} /></>}
+                        : claimId ? <>Create My Portfolio <ArrowRight size={15} /></> : <>Continue <ArrowRight size={15} /></>}
                     </button>
                   </form>
                 </Form>
@@ -505,14 +522,14 @@ export default function SignupPage() {
                 <div className="relative mb-5" ref={searchRef}>
                   <div className="relative">
                     <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#75777E]" />
-                    <input type="text" aria-label="Name or ORCID iD" placeholder="Your name, or your ORCID iD" value={searchQuery}
+                    <input type="text" placeholder="Your name, or your ORCID iD" value={searchQuery}
                       onChange={(e) => { setSearchQuery(e.target.value); setShowResults(true); setSelectedAuthor(null); }}
                       onFocus={() => setShowResults(true)}
                       className={`${inputClass} pl-9`} />
                   </div>
-                  {showResults && searchQuery === debouncedQuery && debouncedQuery.length >= 2 && (
+                  {showResults && debouncedQuery.length >= 2 && (
                     <div className="absolute z-50 w-full mt-1 bg-white border border-midnight/[.12] rounded-[10px] shadow-[0_12px_30px_-8px_rgba(11,31,58,.2)] max-h-64 overflow-y-auto">
-                      {!normalizeLookup(debouncedQuery) ? <p className="p-4">Check your ORCID iD.</p> : lookupFailed ? <p className="p-4">Search unavailable. Try again later.</p> : isSearching ? (
+                      {isSearching ? (
                         <div className="p-4 flex items-center justify-center gap-2 text-[13.5px] text-[#44474D]">
                           <Loader2 size={15} className="animate-spin" /> Searching...
                         </div>

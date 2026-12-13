@@ -1,4 +1,3 @@
-import { TRIAL_TERMS } from "@shared/pricing";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import SEO from "@/components/SEO";
@@ -25,7 +24,7 @@ export default function PricingPage() {
       />
       <GlobalNav mode="landing" />
 
-      <main id="main-content" className="public-main">
+      <main className="public-main">
         {/* Hero */}
         <section className="public-masthead">
           <div className="public-masthead-inner">
@@ -73,7 +72,7 @@ export default function PricingPage() {
                   Free &mdash; no credit card
                 </div>
                 <div className="font-serif text-xl font-medium text-midnight mb-1">14-day free trial</div>
-                <p className="text-[13.5px] text-[#75777E] m-0">{TRIAL_TERMS}</p>
+                <p className="text-[13.5px] text-[#75777E] m-0">Full access to all features. Your portfolio goes public as soon as we&rsquo;ve confirmed it&rsquo;s you. Choose a paid plan when you&rsquo;re ready.</p>
               </div>
               <button
                 className="btn-navy border-none px-[22px] py-2.5 text-sm cursor-pointer shrink-0"
@@ -91,7 +90,11 @@ export default function PricingPage() {
                   key={i}
                   className={plan.highlighted ? "plan-card plan-card-featured" : "plan-card"}
                 >
-
+                  {plan.highlighted && (
+                    <div className="plan-badge">
+                      Most Popular
+                    </div>
+                  )}
 
                   <div className="relative">
                     <div className={`font-serif text-[22px] font-medium mb-1 ${plan.highlighted ? "text-white" : "text-midnight"}`}>{plan.name}</div>

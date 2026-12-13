@@ -33,7 +33,7 @@ export default function FaqPage() {
       />
       <GlobalNav mode="landing" />
 
-      <main id="main-content" className="public-main">
+      <main className="public-main">
         {/* Hero */}
         <section className="public-masthead">
           <div className="public-masthead-inner">

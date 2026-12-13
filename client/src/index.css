@@ -1242,7 +1242,6 @@
 }
 
 .public-main {
-  background: #faf8f1;
   flex: 1;
 }
 
@@ -1253,7 +1252,15 @@
   overflow: hidden;
 }
 
-
+.public-masthead::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 70% 0%, rgba(255, 199, 46, 0.14), transparent 55%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 52px);
+  pointer-events: none;
+}
 
 .public-masthead-inner {
   max-width: 1180px;
@@ -1501,7 +1508,7 @@
   gap: 7px;
 }
 
-.profile-topic-summary :is(span,button) {
+.profile-topic-summary span {
   padding: 5px 12px;
   border-radius: 999px;
   color: #0b1f3a;

@@ -1,4 +1,3 @@
-import Wordmark from "@/components/Wordmark";
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { useMutation } from "@tanstack/react-query";
@@ -8,7 +7,7 @@ import { z } from "zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, useFormField } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
 import SEO from "@/components/SEO";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2, BookOpen } from "lucide-react";
 
 const loginSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
@@ -93,10 +92,11 @@ export default function LoginPage() {
       />
 
       {/* Auth-mode nav */}
-      <nav className="bg-[#faf8f1] border-b border-midnight/[.08] sticky top-0 z-50">
-        <div className="max-w-[1200px] mx-auto px-4 py-2.5 flex flex-wrap gap-2 items-center justify-between">
+      <nav className="bg-white/90 backdrop-blur-[14px] border-b border-midnight/[.08] sticky top-0 z-50">
+        <div className="max-w-[1200px] mx-auto px-8 py-2.5 flex items-center justify-between">
           <a href="/" className="flex items-center gap-2.5 font-serif text-lg font-semibold text-midnight no-underline tracking-[-0.01em]">
-            <Wordmark />
+            <BookOpen size={22} className="text-midnight" />
+            Scholar.name
           </a>
           <a href="/" className="text-[13.5px] text-[#44474D] no-underline">← Back to Home</a>
         </div>

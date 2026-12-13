@@ -18,7 +18,7 @@ export default function AboutPage() {
       />
       <GlobalNav mode="landing" />
 
-      <main id="main-content" className="public-main">
+      <main className="public-main">
         {/* Hero */}
         <section className="public-masthead">
           <div className="public-masthead-inner">
@@ -27,7 +27,7 @@ export default function AboutPage() {
               Helping researchers showcase their work
             </h1>
             <p className="public-copy">
-              A reader who finds your name on a paper should be able to find your other work, your current affiliation and a way to reach you.
+              Scholar.name was built to solve a simple problem: researchers deserve better than a bare Google Scholar listing or an outdated faculty page.
             </p>
           </div>
         </section>
@@ -42,7 +42,7 @@ export default function AboutPage() {
                 Built by researchers, for researchers
               </h2>
               <p className="public-text-measure text-[15.5px] text-[#44474D] leading-[1.7] mb-3">
-                We built Scholar.name so a researcher can use one address in a conference programme, an email signature or a grant application, even when they change institutions.
+                Scholar.name was created by academics who were frustrated with the lack of good options for presenting research online. We understand the academic world because we live it — the pressure to publish, the need to stand out for grants and positions, and the desire to have your work recognized.
               </p>
               <p className="public-text-measure text-[15.5px] text-[#44474D] leading-[1.7] m-0">
                 We believe every researcher should have a professional, up-to-date portfolio that reflects their contributions to science — without spending hours maintaining it manually.
