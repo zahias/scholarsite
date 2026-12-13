@@ -1,5 +1,5 @@
 import { Link } from "wouter";
-import { BookOpen, Lock } from "lucide-react";
+import { BookOpen } from "lucide-react";
 
 interface GlobalFooterProps {
   mode?: "landing" | "app";
@@ -23,7 +23,7 @@ export default function GlobalFooter({ mode = "landing" }: GlobalFooterProps) {
                   <span className="font-semibold font-headline text-white">Scholar.name</span>
                 </div>
                 <p className="text-sm text-white/70 mb-4">
-                  Professional research portfolios for academics. Auto-syncs with OpenAlex.
+                  Academic websites built from your OpenAlex record and kept up to date.
                 </p>
                 <p className="text-xs text-white/50">
                   Data sourced from{" "}
@@ -103,13 +103,7 @@ export default function GlobalFooter({ mode = "landing" }: GlobalFooterProps) {
             {/* Bottom bar */}
             <div className="pt-8 border-t border-white/10 flex flex-col sm:flex-row justify-between items-center text-sm text-white/50 gap-4">
               <p data-version="1.0.3-performance-ux">&copy; {new Date().getFullYear()} Scholar.name. All rights reserved.</p>
-              <div className="flex items-center gap-4">
-                <span className="flex items-center gap-1">
-                  <Lock className="w-3 h-3" /> SSL Secured
-                </span>
-                <span>•</span>
-                <span>Made for Researchers</span>
-              </div>
+
             </div>
           </>
         ) : (

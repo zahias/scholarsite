@@ -4,7 +4,7 @@ const structuredData = {
   "@context": "https://schema.org",
   "@type": "Article",
   headline: "How to Create an Academic Portfolio Website (Step by Step)",
-  datePublished: "2026-04-02",
+  datePublished: "2026-04-19",
   author: { "@type": "Organization", name: "Scholar.name" },
   publisher: { "@type": "Organization", name: "Scholar.name", url: "https://scholar.name" },
 };
@@ -15,7 +15,7 @@ export default function HowToCreateAcademicPortfolio() {
       title="How to Create an Academic Portfolio Website (Step by Step)"
       description="A complete guide to building a professional academic portfolio — what to include, which tools to choose, and how to keep it updated without spending hours on maintenance."
       url="https://scholar.name/blog/how-to-create-academic-portfolio"
-      publishedDate="June 3, 2026"
+      publishedDate="April 19, 2026"
       readingTime="7 min"
       category="How-To Guide"
       structuredData={structuredData}

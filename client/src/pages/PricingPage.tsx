@@ -18,7 +18,7 @@ export default function PricingPage() {
     <div className="public-page">
       <SEO
         title="Pricing — Scholar.name"
-        description="Simple, transparent pricing for professional research portfolios."
+        description="Two plans for a research website at your own address. Both are free for 14 days."
         url="https://scholar.name/pricing"
         type="website"
       />
@@ -28,12 +28,11 @@ export default function PricingPage() {
         {/* Hero */}
         <section className="public-masthead">
           <div className="public-masthead-inner">
-            <span className="public-eyebrow">Pricing</span>
             <h1 className="public-title">
-              Simple, transparent pricing
+              Two plans, both free for 14 days
             </h1>
             <p className="public-copy">
-              Set up your portfolio in minutes. Start with a free 14-day trial.
+              Search your name, look at the site it builds, then decide. You pay nothing during the 14-day trial.
             </p>
           </div>
         </section>

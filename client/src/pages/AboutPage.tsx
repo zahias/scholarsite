@@ -13,7 +13,7 @@ export default function AboutPage() {
     <div className="public-page">
       <SEO
         title="About Scholar.name — Our Mission & Team"
-        description="Learn about Scholar.name, our mission to help researchers showcase their work, how we source data, and our commitment to accuracy and privacy."
+        description="Why Scholar.name exists, where its publication data comes from, what it gets wrong, and how to reach us."
         url="https://scholar.name/about"
       />
       <GlobalNav mode="landing" />
@@ -22,9 +22,8 @@ export default function AboutPage() {
         {/* Hero */}
         <section className="public-masthead">
           <div className="public-masthead-inner">
-            <span className="public-eyebrow">About Us</span>
             <h1 className="public-title">
-              Helping researchers showcase their work
+              A website for your research that keeps itself current
             </h1>
             <p className="public-copy">
               Scholar.name was built to solve a simple problem: researchers deserve better than a bare Google Scholar listing or an outdated faculty page.
@@ -39,13 +38,13 @@ export default function AboutPage() {
             <div className="bg-white rounded-2xl border border-midnight/[.08] px-10 py-9">
               <span className="text-[11px] tracking-[.18em] uppercase text-warm font-bold block mb-3">Our Mission</span>
               <h2 className="font-serif font-medium text-midnight mb-3.5 tracking-[-0.01em]" style={{ fontSize: "clamp(20px,2.5vw,26px)" }}>
-                Built by researchers, for researchers
+                Why this exists
               </h2>
               <p className="public-text-measure text-[15.5px] text-[#44474D] leading-[1.7] mb-3">
-                Scholar.name was created by academics who were frustrated with the lack of good options for presenting research online. We understand the academic world because we live it — the pressure to publish, the need to stand out for grants and positions, and the desire to have your work recognized.
+                Most researchers have two places online: a Google Scholar listing they didn't design, and a department page they can't edit. Both go stale. A personal site fixes that, until it too goes stale because nobody has an evening to update it.
               </p>
               <p className="public-text-measure text-[15.5px] text-[#44474D] leading-[1.7] m-0">
-                We believe every researcher should have a professional, up-to-date portfolio that reflects their contributions to science — without spending hours maintaining it manually.
+                Scholar.name builds the site from the open OpenAlex record and checks it every month, so the publication list stays current without you. You write the parts only you can write.
               </p>
             </div>
 
@@ -74,7 +73,7 @@ export default function AboutPage() {
                   , a free and open catalog of the world's scholarly papers, researchers, and institutions.
                 </p>
                 <div className="flex flex-col gap-[7px]">
-                  {["250+ million works indexed from major publishers and databases", "Updated daily with new publications and citations", "Open and transparent — anyone can verify the source data"].map((item, i) => (
+                  {["250+ million works indexed from major publishers and databases", "OpenAlex updates its index continuously; we check each site against it once a month", "Open data: anyone can check the record behind your site"].map((item, i) => (
                     <div key={i} className="flex items-start gap-2 text-sm text-[#44474D]">
                       <CheckCircle size={14} className="text-[#059669] shrink-0 mt-0.5" />
                       <span>{item}</span>
@@ -139,7 +138,7 @@ export default function AboutPage() {
                   <div className="text-[13.5px] text-[#75777E] mb-2">Quick questions & help</div>
                   <Link href="/contact?topic=support" className="text-sm text-[#2563EB] no-underline">Open contact form →</Link>
                   <div className="flex items-center gap-1.5 text-[13px] text-[#75777E] mt-2">
-                    <Clock size={12} /> Usually within minutes
+                    <Clock size={12} /> Same as email: within 1–2 working days
                   </div>
                 </div>
               </div>
@@ -149,17 +148,14 @@ export default function AboutPage() {
             <div className="public-cta-band rounded-2xl px-9 py-11 text-center">
               <div className="public-cta-content">
                 <h2 className="font-serif font-medium text-white mb-2.5 tracking-[-0.01em]" style={{ fontSize: "clamp(22px,3vw,30px)" }}>
-                  Ready to create your portfolio?
+                  See your own site before you decide
                 </h2>
                 <p className="text-[15px] text-white/65 mb-6">
-                  Join researchers from leading institutions who trust Scholar.name.
+                  Search your name. If OpenAlex has your papers, your site is built on the spot.
                 </p>
                 <div className="flex gap-2.5 justify-center flex-wrap">
-                  <button onClick={() => navigate("/signup")} className="px-6 py-2.5 bg-warm text-on-secondary-container border-none rounded-[9px] text-sm font-bold cursor-pointer">
-                    Create Free Account
-                  </button>
-                  <button onClick={() => navigate("/")} className="px-5 py-2.5 bg-white/10 text-white border border-white/[.18] rounded-[9px] text-sm font-medium cursor-pointer">
-                    Learn More
+                  <button onClick={() => navigate("/")} className="px-6 py-2.5 bg-warm text-on-secondary-container border-none rounded-[9px] text-sm font-bold cursor-pointer">
+                    Search my name
                   </button>
                 </div>
               </div>

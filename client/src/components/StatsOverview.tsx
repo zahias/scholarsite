@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BookOpen, Quote, Hash, Award } from "lucide-react";
-import AnimatedCounter from "./AnimatedCounter";
 
 interface StatsOverviewProps {
   openalexId: string;
@@ -50,15 +49,10 @@ export default function StatsOverview({ openalexId }: StatsOverviewProps) {
         {statItems.map((item) => (
           <div
             key={item.label}
-            style={{ background: "#fff", borderRadius: 12, border: "1px solid rgba(11,31,58,.08)", padding: "18px 20px", textAlign: "center", transition: "transform .2s, box-shadow .2s" }}
-            onMouseEnter={(e) => { (e.currentTarget as HTMLDivElement).style.transform = "translateY(-2px)"; (e.currentTarget as HTMLDivElement).style.boxShadow = "0 8px 24px -8px rgba(11,31,58,.14)"; }}
-            onMouseLeave={(e) => { (e.currentTarget as HTMLDivElement).style.transform = "none"; (e.currentTarget as HTMLDivElement).style.boxShadow = "none"; }}
+            style={{ background: "#fff", borderRadius: 4, border: "1px solid rgba(11,31,58,.12)", padding: "18px 20px", textAlign: "center" }}
           >
-            <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 36, height: 36, borderRadius: 9, background: "#F0F4F8", marginBottom: 10 }}>
-              <item.icon size={16} style={{ color: "#FFC72E" }} />
-            </div>
             <div style={{ fontFamily: "'Newsreader', serif", fontSize: "clamp(22px,2.8vw,30px)", fontWeight: 600, color: "#0B1F3A", lineHeight: 1 }} data-testid={`stat-${item.label.toLowerCase().replace(" ", "-")}`}>
-              <AnimatedCounter end={item.value} />
+              {item.value.toLocaleString()}
             </div>
             <div style={{ fontSize: 11.5, color: "#75777E", textTransform: "uppercase", letterSpacing: ".1em", marginTop: 4 }}>{item.label}</div>
           </div>

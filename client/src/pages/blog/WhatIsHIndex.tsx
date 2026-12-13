@@ -4,7 +4,7 @@ const structuredData = {
   "@context": "https://schema.org",
   "@type": "Article",
   headline: "What Is an H-Index and How Do You Track It?",
-  datePublished: "2026-04-02",
+  datePublished: "2026-04-19",
   author: { "@type": "Organization", name: "Scholar.name" },
   publisher: { "@type": "Organization", name: "Scholar.name", url: "https://scholar.name" },
 };
@@ -15,7 +15,7 @@ export default function WhatIsHIndex() {
       title="What Is an H-Index and How Do You Track It?"
       description="The h-index is one of the most cited metrics in academic hiring and grant evaluation. Here's what it means, how it's calculated, and how to monitor yours automatically."
       url="https://scholar.name/blog/what-is-h-index"
-      publishedDate="June 22, 2026"
+      publishedDate="April 19, 2026"
       readingTime="5 min"
       category="Academic Metrics"
       structuredData={structuredData}
@@ -116,8 +116,8 @@ export default function WhatIsHIndex() {
       <p>
         Scholar.name syncs your publication and citation data from{" "}
         <strong>OpenAlex</strong> — a free, continuously updated open-access index of 250M+ scholarly
-        works. Your h-index, citation count, and citation trajectory are always current on your
-        profile, displayed in clean visualizations you can share with anyone.
+        works. Each site is checked against it once a month, so your h-index, citation count and
+        citation trend stay within a few weeks of what OpenAlex reports.
       </p>
       <p>
         Instead of checking manually, your Scholar.name profile <em>is</em> your live metrics

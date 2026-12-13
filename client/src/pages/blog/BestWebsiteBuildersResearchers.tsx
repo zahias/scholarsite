@@ -4,7 +4,7 @@ const structuredData = {
   "@context": "https://schema.org",
   "@type": "Article",
   headline: "Best Personal Website Builders for Researchers in 2026",
-  datePublished: "2026-04-02",
+  datePublished: "2026-04-19",
   author: { "@type": "Organization", name: "Scholar.name" },
   publisher: { "@type": "Organization", name: "Scholar.name", url: "https://scholar.name" },
 };
@@ -15,7 +15,7 @@ export default function BestWebsiteBuildersResearchers() {
       title="Best Personal Website Builders for Researchers in 2026"
       description="Comparing WordPress, Squarespace, Google Sites, ORCID, and Scholar.name — across setup time, cost, design quality, and the one feature most tools miss."
       url="https://scholar.name/blog/best-website-builders-researchers"
-      publishedDate="May 14, 2026"
+      publishedDate="April 19, 2026"
       readingTime="5 min"
       category="Comparison"
       structuredData={structuredData}
@@ -118,20 +118,20 @@ export default function BestWebsiteBuildersResearchers() {
       <p>
         Scholar.name is purpose-built for researchers. It pulls your publication data and citation
         metrics from OpenAlex — a free, open academic index of 250M+ works — and keeps them current
-        automatically. Setup takes under 5 minutes: search for your name, claim your profile, add
-        a bio and photo.
+        with a monthly check. Setup is a name search, a claim, then a bio and photo. Common names
+        take longer, because you may need to remove papers that aren't yours.
       </p>
       <p>
         The Starter plan ($9.99/month) gives you a{" "}
         <code className="bg-muted px-1.5 py-0.5 rounded text-sm font-mono">yourname.scholar.name</code>{" "}
         URL, publication analytics, and color themes. The Pro plan ($19.99/month) adds a custom
         domain so you can use{" "}
-        <code className="bg-muted px-1.5 py-0.5 rounded text-sm font-mono">yourname.com</code>{" "}
-        and monthly OpenAlex data syncs.
+        <code className="bg-muted px-1.5 py-0.5 rounded text-sm font-mono">yourname.com</code>
+        . Both plans get the monthly OpenAlex check.
       </p>
       <p>
-        <strong>Bottom line:</strong> The only platform built specifically for researchers, with
-        automatic publication sync. Costs less than a Netflix subscription.
+        <strong>Bottom line:</strong> Built only for researchers, with the publication list kept
+        up to date for you. We make it, so weigh this entry accordingly.
       </p>
 
       <h2>Summary comparison</h2>
@@ -163,9 +163,9 @@ export default function BestWebsiteBuildersResearchers() {
         maintaining a website, or doing research?
       </p>
       <p>
-        If the answer is the latter, Scholar.name is the only platform that removes maintenance
-        entirely while producing a result that looks professional to hiring committees, grant
-        reviewers, and collaborators.
+        If the answer is the latter, pick a tool that updates the publication list for you.
+        Scholar.name does; so, in part, do ORCID and Google Scholar, though neither gives you a
+        site of your own.
       </p>
     </BlogPostLayout>
   );

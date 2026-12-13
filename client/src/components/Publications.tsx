@@ -255,7 +255,7 @@ export default function Publications({ openalexId, inline = false, fallbackData 
             {featuredPublications.slice(0, 3).map((pub: any, index: number) => (
               <Card
                 key={pub.id}
-                className="bg-white/80 dark:bg-midnight/40 backdrop-blur-xl shadow-sm hover:-translate-y-1 hover:shadow-lg transition-all"
+                className="bg-white dark:bg-midnight/40 shadow-none"
                 data-testid={`card-featured-${index}`}
               >
                 <CardContent className="p-4">
@@ -446,7 +446,7 @@ export default function Publications({ openalexId, inline = false, fallbackData 
           {displayedPublications.map((publication: any, index: number) => (
             <Card
               key={publication.id}
-              className="bg-white/70 dark:bg-midnight/30 backdrop-blur-xl shadow-sm hover:-translate-y-1 hover:shadow-lg transition-all"
+              className="bg-white dark:bg-midnight/30 shadow-none"
               data-testid={`card-publication-${index}`}
             >
               <CardContent className="p-6">
