@@ -21,16 +21,16 @@ export default function FeaturesPage() {
       />
       <GlobalNav mode="landing" />
 
-      <main className="public-main">
+      <main id="main-content" className="public-main">
         {/* Hero */}
         <section className="public-masthead">
           <div className="public-masthead-inner text-left">
             <span className="public-eyebrow">Platform</span>
             <h1 className="public-title">
-              Everything you need to showcase your research
+              How your website takes shape
             </h1>
             <p className="public-copy max-w-[640px] m-0">
-              From automatic publication syncing to downloadable Research Passports — built by academics, for academics.
+              Find your OpenAlex record, check the publications and choose an address. Edit your biography and select papers while your claim is under review. After approval, share your site with readers.
             </p>
           </div>
         </section>

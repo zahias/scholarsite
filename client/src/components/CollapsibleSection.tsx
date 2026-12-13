@@ -73,8 +73,9 @@ export default function CollapsibleSection({
 
       {/* Collapsible content — CSS grid animation */}
       <div
+        hidden={!isOpen}
         id={`${id}-content`}
-        className="grid transition-all duration-300 ease-in-out"
+        className={isOpen ? "grid" : "hidden"}
         style={{ gridTemplateRows: isOpen ? "1fr" : "0fr" }}
       >
         <div

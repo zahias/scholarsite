@@ -8,3 +8,6 @@ export const PRICING = {
 
 export type PlanId = keyof typeof PRICING;
 export type BillingPeriod = keyof typeof PRICING["starter"];
+
+export const TRIAL_DAYS = 14;
+export const TRIAL_TERMS = `Try Scholar.name for ${TRIAL_DAYS} days without a card. Your portfolio goes public after approval. When the trial ends, you need a paid plan to keep it public. Starter costs $${PRICING.starter.monthly} per month.`;

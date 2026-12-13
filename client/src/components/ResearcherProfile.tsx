@@ -34,10 +34,10 @@ function ResearcherProfileInner() {
 
   const openalexIdForTracking = researcherData?.profile?.openalexId || id;
   useEffect(() => {
-    if (openalexIdForTracking && !researcherData?.isPreview) {
+    if (openalexIdForTracking && researcherData && !researcherData.isPreview) {
       trackProfileEvent(openalexIdForTracking, "view");
     }
-  }, [openalexIdForTracking, researcherData?.isPreview]);
+  }, [openalexIdForTracking, !!researcherData, researcherData?.isPreview]);
 
   const profile = researcherData?.profile;
   const researcher = researcherData?.researcher;
@@ -149,15 +149,15 @@ function ResearcherProfileInner() {
             // X" read as visitor-facing, while the button said "Claim This
             // Profile" — researcher-facing). One CTA slot exists here, so
             // address the one audience it actually serves: the researcher.
-            desktop: "Is this you? Claim this profile to make it yours — free to start.",
-            mobile: "Is this you? Claim your profile.",
-            action: "Claim This Profile",
+            desktop: "Is this your publication record? Check your papers before signing up.",
+            mobile: "Is this your publication record?",
+            action: "Start my 14-day trial",
             onClick: () => navigate(`/signup?openalex=${encodeURIComponent(openalexId)}`),
           };
 
   // ── Main render ────────────────────────────────────────────────────────────
   return (
-    <div className={`min-h-screen ${isPreview ? "pb-44 md:pb-16" : "pb-20 md:pb-0"}`} style={{ background: "#F0F4F8", ...getThemeStyles(themeConfig) }} data-testid="page-researcher-profile">
+    <div className={`min-h-screen ${isPreview ? "pb-20 md:pb-16" : "pb-20 md:pb-0"}`} style={{ background: "#F0F4F8", ...getThemeStyles(themeConfig) }} data-testid="page-researcher-profile">
       <SEO
         title={seoTitle}
         description={seoDescription}
@@ -169,6 +169,21 @@ function ResearcherProfileInner() {
       />
       <Navigation researcherName={displayName} />
 
+      {/* Mobile inline CTA — preview mode only */}
+      {isPreview && (
+        <div className="bg-primary shadow-lg border-t border-primary/20 md:hidden" data-testid="banner-claim-profile-mobile">
+          <div className="px-4 py-3">
+            <div className="flex flex-col gap-2 text-center">
+              <p className="text-white text-sm font-medium">{previewBanner.mobile}</p>
+              <Button onClick={previewBanner.onClick}
+                className="bg-white text-primary hover:bg-white/90 font-semibold px-6 py-2 rounded-lg shadow-md w-full"
+                data-testid="button-claim-profile-mobile">
+                {previewBanner.action}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
       <ResearcherProfileContent
         data={researcherData}
         displayName={displayName}
@@ -199,21 +214,7 @@ function ResearcherProfileInner() {
         </div>
       )}
 
-      {/* Mobile sticky CTA — preview mode only */}
-      {isPreview && (
-        <div className="fixed bottom-[84px] left-0 right-0 z-40 bg-primary shadow-lg border-t border-primary/20 md:hidden" data-testid="banner-claim-profile-mobile">
-          <div className="px-4 py-3">
-            <div className="flex flex-col gap-2 text-center">
-              <p className="text-white text-sm font-medium">{previewBanner.mobile}</p>
-              <Button onClick={previewBanner.onClick}
-                className="bg-white text-primary hover:bg-white/90 font-semibold px-6 py-2 rounded-lg shadow-md w-full"
-                data-testid="button-claim-profile-mobile">
-                {previewBanner.action}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+
     </div>
   );
 }

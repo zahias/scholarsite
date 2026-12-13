@@ -80571,9 +80571,30 @@ var import_express7 = __toESM(require_express2(), 1);
 var import_express_session = __toESM(require_express_session(), 1);
 var import_connect_pg_simple = __toESM(require_connect_pg_simple(), 1);
 
+// shared/authorLookup.ts
+function normalizeLookup(input) {
+  const value = input.trim();
+  if (value.length < 2 || value.length > 160) return null;
+  if (!/orcid\.org|^[\dXx\s-]+$|^\d{4}-/i.test(value)) return value;
+  const digits = value.replace(/^(https?:\/\/)?orcid\.org\//i, "").replace(/[-\s]/g, "").toUpperCase();
+  if (!/^\d{15}[\dX]$/.test(digits)) return null;
+  const total = digits.slice(0, 15).split("").reduce((n, d) => (n + Number(d)) * 2, 0);
+  const check = (12 - total % 11) % 11;
+  if (digits[15] !== (check === 10 ? "X" : String(check))) return null;
+  return digits.match(/.{4}/g).join("-");
+}
+
 // server/routes.ts
 import { createServer } from "http";
 import { randomUUID as randomUUID2, timingSafeEqual } from "crypto";
+
+// shared/pricing.ts
+var PRICING = {
+  starter: { monthly: 9.99, yearly: 95.88 },
+  pro: { monthly: 19.99, yearly: 191.88 }
+};
+var TRIAL_DAYS = 14;
+var TRIAL_TERMS = `Try Scholar.name for ${TRIAL_DAYS} days without a card. Your portfolio goes public after approval. When the trial ends, you need a paid plan to keep it public. Starter costs $${PRICING.starter.monthly} per month.`;
 
 // shared/schema.ts
 var schema_exports = {};
@@ -92518,7 +92539,7 @@ var DatabaseStorage = class {
   }
   async createTrialTenant(userId, firstName, lastName, email, options) {
     const subdomain = await this.pickSubdomain(firstName, lastName, options?.subdomain);
-    const trialEndsAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1e3);
+    const trialEndsAt = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1e3);
     const tenant = await this.createTenant({
       name: `${firstName} ${lastName}`.trim(),
       plan: "free",
@@ -111260,12 +111281,6 @@ var MontyPayService = class {
 };
 var montyPayService = new MontyPayService();
 
-// shared/pricing.ts
-var PRICING = {
-  starter: { monthly: 9.99, yearly: 95.88 },
-  pro: { monthly: 19.99, yearly: 191.88 }
-};
-
 // server/checkoutRoutes.ts
 var import_nodemailer2 = __toESM(require_nodemailer(), 1);
 import crypto16 from "crypto";
@@ -112848,8 +112863,8 @@ async function registerRoutes(app2) {
   });
   app2.get("/api/openalex/autocomplete", async (req, res) => {
     try {
-      const rawQuery = String(req.query.q ?? "").trim();
-      if (rawQuery.length < 2) {
+      const rawQuery = normalizeLookup(typeof req.query.q === "string" ? req.query.q : "");
+      if (!rawQuery) {
         return res.json({ results: [] });
       }
       const withKey = (url2) => {
@@ -112868,6 +112883,7 @@ async function registerRoutes(app2) {
         id: String(author.id).replace("https://openalex.org/", ""),
         display_name: author.display_name,
         hint: institutionOf(author),
+        subject: author.topics?.[0]?.display_name,
         works_count: author.works_count || 0,
         cited_by_count: author.cited_by_count || 0,
         orcid: author.orcid ? String(author.orcid).replace("https://orcid.org/", "") : author.external_id?.includes("orcid.org") ? String(author.external_id).replace("https://orcid.org/", "") : null
@@ -112887,7 +112903,7 @@ async function registerRoutes(app2) {
       }
       const NON_NAME_CHARS = new RegExp("[^\\p{L}\\p{N}]+", "gu");
       const normalizeName = (value) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(NON_NAME_CHARS, " ").trim().replace(/\s+/g, " ");
-      const searchFields = "id,display_name,orcid,works_count,cited_by_count,last_known_institutions";
+      const searchFields = "id,display_name,orcid,works_count,cited_by_count,last_known_institutions,topics";
       const institutionSearch = async () => {
         if (!institutionQuery || institutionQuery.length < 2) return null;
         const institutions = await fetchJson(
@@ -112926,6 +112942,7 @@ async function registerRoutes(app2) {
         if (existing) {
           existing.affiliations = existing.affiliations ?? author.affiliations;
           existing.last_known_institutions = existing.last_known_institutions ?? author.last_known_institutions;
+          existing.topics ??= author.topics;
           existing.orcid = existing.orcid ?? author.orcid;
           return;
         }

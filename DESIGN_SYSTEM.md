@@ -233,3 +233,20 @@ Same 4 items, same labels. Labels must always match between desktop and mobile.
 - **Build**: `npm run build` locally → `git push` → GitHub Actions auto-deploy
 - **Bundle**: `esbuild --packages=external` — `node_modules` frozen on server
 - **No new packages** without explicit approval and manual server upload
+
+## Scholar.name public pages
+
+Landing and demo use the scoped .scholar-paper rules in client/src/pages/byline.css. The paper is #faf8f1, ink #102841 and gold #96640d. Use Georgia for the publication title, system sans for controls and an underline for the author link. At 800px and below the search precedes the example. Keep these tokens separate from ProfileThemeProvider and personal theme variables.
+
+The historical example is illustrative. Keep its citations in Byline.tsx and use publisher DOIs. Never feed its identity to signup or profile tracking. Open real matches in a separate tab for comparison. The author ID is a suggestion. Approval controls visibility.
+
+### Claims reviewed 13 December 2026
+
+| Claim | Evidence | Review owner |
+| --- | --- | --- |
+| Prices and trial duration | shared/pricing.ts and server/storage.ts | Billing |
+| Approval and trial expiry | server/billing.ts and tests/portfolio.test.tsx | Accounts |
+| Monthly OpenAlex checks | OpenAlex sync scheduler and dashboard sync timestamp | Engineering |
+| Historical papers | Publisher DOI links in Byline.tsx | Editorial |
+
+Recheck claims when billing, approval, scheduling or example content changes. Before publishing, test search and signup in staging, including a common name, no results, one result and a failed lookup. Check profile links and theme rendering at 360, 390, 768 and 1440 px and at 200% zoom. Compare published portfolios against their existing layout.

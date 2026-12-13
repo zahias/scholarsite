@@ -38,6 +38,7 @@ export interface ProfileShellData {
 }
 
 interface ProfilePageShellProps extends ProfileShellData {
+  onTopic?: (topic: string) => void;
   actionsSlot?: ReactNode;
   identityCardId?: string;
 }
@@ -79,6 +80,7 @@ export default function ProfilePageShell({
   hIndex,
   cvUrl,
   openalexId,
+  onTopic,
   topics = [],
   actionsSlot,
   identityCardId,
@@ -153,7 +155,8 @@ export default function ProfilePageShell({
               <p>Research topics</p>
               <div>
                 {visibleTopics.map((topic, index) => (
-                  <span key={topic} className={index === 0 ? "profile-topic-featured" : undefined}>{topic}</span>
+                  onTopic ? <button type="button" key={topic} onClick={() => onTopic(topic)}
+                    className="underline underline-offset-2">{topic}</button> : <span key={topic} className={index === 0 ? "profile-topic-featured" : undefined}>{topic}</span>
                 ))}
               </div>
             </div>
@@ -173,8 +176,6 @@ export default function ProfilePageShell({
             <div className="profile-tool-links">
               {cvUrl && cvUrl !== "#cv-placeholder" ? (
                 <a href={cvUrl} target="_blank" rel="noopener noreferrer" className="profile-tool-button" data-testid="link-cv"><Download /> Download CV</a>
-              ) : isPreview ? (
-                <span className="profile-tool-button profile-tool-disabled" title="CV available after claiming profile"><Download /> Download CV</span>
               ) : null}
               {openalexId && (
                 <a href={`https://openalex.org/authors/${openalexId}`} target="_blank" rel="noopener noreferrer" className="profile-tool-button" data-testid="link-openalex"><ExternalLink /> OpenAlex</a>

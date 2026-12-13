@@ -14,7 +14,7 @@ export const marketingFeatures = [
   {
     icon: RefreshCw,
     title: "Auto-Sync Publications",
-    description: "Your profile checks OpenAlex monthly for newly indexed publications - no manual entry or copy-paste.",
+    description: "We check OpenAlex monthly. You can also add a missing paper by DOI or by hand.",
   },
   {
     icon: BarChart3,
@@ -61,7 +61,7 @@ export const pricingPlans = [
     monthlyPrice: PRICING.starter.monthly,
     yearlyPrice: PRICING.starter.yearly,
     yearlySavings: 24,
-    description: "Perfect for individual researchers",
+    description: "Use a scholar.name address",
     features: [
       "scholar.name subdomain",
       "Publication analytics",
@@ -76,7 +76,7 @@ export const pricingPlans = [
     monthlyPrice: PRICING.pro.monthly,
     yearlyPrice: PRICING.pro.yearly,
     yearlySavings: 48,
-    description: "For established academics",
+    description: "Connect your own domain",
     features: [
       "Everything in Starter",
       "Custom domain (yourname.com)",

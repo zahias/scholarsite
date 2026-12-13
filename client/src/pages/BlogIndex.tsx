@@ -115,7 +115,7 @@ export default function BlogIndex() {
       />
       <GlobalNav mode="landing" />
 
-      <main className="public-main">
+      <main id="main-content" className="public-main">
         {/* Masthead */}
         <section className="public-masthead">
           <div className="public-masthead-inner text-left">

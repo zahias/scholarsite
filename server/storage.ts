@@ -1,3 +1,4 @@
+import { TRIAL_DAYS } from "../shared/pricing";
 import {
   users,
   researcherProfiles,
@@ -1072,7 +1073,7 @@ export class DatabaseStorage implements IStorage {
   }): Promise<Tenant> {
     const subdomain = await this.pickSubdomain(firstName, lastName, options?.subdomain);
 
-    const trialEndsAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+    const trialEndsAt = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
 
     const tenant = await this.createTenant({
       name: `${firstName} ${lastName}`.trim(),

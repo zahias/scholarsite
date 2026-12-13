@@ -1,3 +1,4 @@
+import { useState } from "react";
 import ProfilePageShell from "./ProfilePageShell";
 import ResearchPassport from "./ResearchPassport";
 import CollapsibleSection from "./CollapsibleSection";
@@ -63,6 +64,14 @@ export default function ResearcherProfileContent({
   showPoweredBy = false,
   profileHostname,
 }: ResearcherProfileContentProps) {
+  const topicFilter = useState("");
+  const selectTopic = (value: string) => {
+    topicFilter[1](value);
+    const section = document.getElementById("publications");
+    section?.querySelector<HTMLButtonElement>('button[aria-expanded="false"][aria-controls="publications-content"]')?.click();
+    section?.scrollIntoView();
+  };
+  const insights = <ResearchInsights openalexId={openalexId} researcherData={data} researcherName={displayName} />;
   const profile = data.profile;
   const researcher = data.researcher;
   // Publications the researcher added by DOI or by hand count too.
@@ -95,6 +104,7 @@ export default function ResearcherProfileContent({
         hIndex={researcher?.summary_stats?.h_index}
         i10Index={researcher?.summary_stats?.i10_index}
         topics={data.topics}
+        onTopic={selectTopic}
         actionsSlot={
           showResearchPassport ? (
             <ResearchPassport
@@ -128,18 +138,14 @@ export default function ResearcherProfileContent({
       )}
 
       <div className="profile-wide-container">
-        <ResearchInsights
-          openalexId={openalexId}
-          researcherData={data}
-          researcherName={displayName}
-        />
-
+        {!isPreview && insights}
         <CollapsibleSection
           id="publications" title="Publications"
           icon={<FileText size={18} />}
-          defaultOpen={true} mobileDefaultOpen={false}>
-          <Publications openalexId={openalexId} inline fallbackData={data} />
+          defaultOpen={true} mobileDefaultOpen={isPreview}>
+          <Publications openalexId={openalexId} inline topicFilter={topicFilter} fallbackData={data} preview={isPreview} />
         </CollapsibleSection>
+        {isPreview && insights}
       </div>
 
       {/* Footer */}

@@ -1,3 +1,4 @@
+import { TRIAL_TERMS } from "@shared/pricing";
 export interface FaqItem {
   question: string;
   answer: string;
@@ -7,7 +8,7 @@ export const faqs: FaqItem[] = [
   {
     question: "Where does the publication data come from?",
     answer:
-      "All publication data comes from OpenAlex, a free and open index of 250\u202fM+ scholarly works. Claimed profiles check OpenAlex every 30 days. A successful check cannot display records that OpenAlex has not indexed yet. Use the \"Report an issue\" button on any profile page to flag data problems.",
+      "Imported papers come from OpenAlex. You can also add papers by DOI or by hand. Claimed profiles check OpenAlex every 30 days. A successful check cannot display records that OpenAlex has not indexed yet. Use the \"Report an issue\" button on any profile page to flag data problems.",
   },
   {
     question: "How accurate is the publication matching?",
@@ -35,8 +36,8 @@ export const faqs: FaqItem[] = [
       "Claimed profiles check OpenAlex every 30 days. Publications newly indexed by OpenAlex are then added automatically. Preview profiles fetch OpenAlex live when viewed, and you can also trigger a manual sync from your dashboard.",
   },
   {
-    question: "Can I share my profile during the free trial?",
+    question: "When is my portfolio public?",
     answer:
-      "Yes! Your portfolio goes live immediately when you sign up. The 14-day free trial gives you full access. After the trial, choose a plan to keep it active.",
+      TRIAL_TERMS,
   },
 ];

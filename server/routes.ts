@@ -1,3 +1,4 @@
+import { normalizeLookup } from "../shared/authorLookup";
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { randomUUID, timingSafeEqual } from "crypto";
@@ -1364,8 +1365,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Accepts a name, "name, institution", an ORCID iD/URL, or an OpenAlex ID.
   app.get('/api/openalex/autocomplete', async (req, res) => {
     try {
-      const rawQuery = String(req.query.q ?? '').trim();
-      if (rawQuery.length < 2) {
+      const rawQuery = normalizeLookup(typeof req.query.q === "string" ? req.query.q : "");
+      if (!rawQuery) {
         return res.json({ results: [] });
       }
 
@@ -1389,6 +1390,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         id: String(author.id).replace('https://openalex.org/', ''),
         display_name: author.display_name,
         hint: institutionOf(author),
+        subject: author.topics?.[0]?.display_name,
         works_count: author.works_count || 0,
         cited_by_count: author.cited_by_count || 0,
         orcid: author.orcid ? String(author.orcid).replace('https://orcid.org/', '') : (author.external_id?.includes('orcid.org') ? String(author.external_id).replace('https://orcid.org/', '') : null),
@@ -1427,7 +1429,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // which hides most people with a common name. /authors?search= returns
       // many more but also matches on affiliations, so its results are merged
       // after the autocomplete ones and ranked by how well the name matches.
-      const searchFields = 'id,display_name,orcid,works_count,cited_by_count,last_known_institutions';
+      const searchFields = 'id,display_name,orcid,works_count,cited_by_count,last_known_institutions,topics';
       // "name, institution": resolve the institution to OpenAlex IDs and ask
       // for people with that name who were ever affiliated there. Filtering
       // only the top name matches misses most holders of a common name.
@@ -1476,6 +1478,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           // Keep the autocomplete ordering but enrich it with affiliations.
           existing.affiliations = existing.affiliations ?? author.affiliations;
           existing.last_known_institutions = existing.last_known_institutions ?? author.last_known_institutions;
+          existing.topics ??= author.topics;
           existing.orcid = existing.orcid ?? author.orcid;
           return;
         }
