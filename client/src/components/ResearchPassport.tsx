@@ -61,7 +61,7 @@ export default function ResearchPassport({
       // confirmed loaded first — this is why the downloaded card previously
       // never actually showed Newsreader even though the rest of the site does.
       await Promise.all([
-        document.fonts.load("700 26px \"Newsreader Variable\""),
+        document.fonts.load("700 26px Newsreader"),
         document.fonts.load("600 14px Inter"),
         document.fonts.ready,
       ]).catch(() => undefined);
@@ -120,7 +120,7 @@ export default function ResearchPassport({
         ctx.fillStyle = PASSPORT_THEME.goldAccent;
         ctx.fill();
         ctx.fillStyle = PASSPORT_THEME.navyStart;
-        ctx.font = "700 26px \"Newsreader Variable\", Georgia, serif";
+        ctx.font = "700 26px Newsreader, Georgia, serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(initials, avatarCenterX, avatarCenterY + 2);
@@ -157,7 +157,7 @@ export default function ResearchPassport({
 
       ctx.textAlign = "center";
       ctx.fillStyle = "#FFFFFF";
-      ctx.font = "700 24px \"Newsreader Variable\", Georgia, serif";
+      ctx.font = "700 24px Newsreader, Georgia, serif";
       const displayName = name.length > 25 ? name.substring(0, 22) + "..." : name;
       ctx.fillText(displayName, width / 2, 128);
 
@@ -207,7 +207,7 @@ export default function ResearchPassport({
 
       ctx.textAlign = "center";
       ctx.fillStyle = PASSPORT_THEME.gold;
-      ctx.font = "700 28px \"Newsreader Variable\", Georgia, serif";
+      ctx.font = "700 28px Newsreader, Georgia, serif";
       ctx.fillText(publicationCount.toLocaleString(), 110, statsY + 38);
       ctx.fillText(citationCount.toLocaleString(), 290, statsY + 38);
 

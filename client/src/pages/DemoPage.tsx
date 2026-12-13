@@ -31,7 +31,7 @@ export default function DemoPage() {
             Like what you see?
           </h2>
           <p className="text-muted-foreground mb-6 max-w-2xl mx-auto">
-            Search your name and we'll build the same kind of site from your OpenAlex record.
+            Create your own professional research portfolio in minutes. We'll automatically populate it from OpenAlex.
           </p>
           <Button
             size="lg"

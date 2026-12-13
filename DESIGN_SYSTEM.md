@@ -35,28 +35,16 @@ Colors are applied via `--theme-*` variables on `:root`, managed by `ThemeContex
 | `--theme-text-secondary` | `#64748b` | Muted/secondary text |
 | `--theme-border` | `#e2e8f0` | Borders and dividers |
 
-### No glass, glow or lift
+### Glassmorphism Rules
+For elevated cards (e.g., ProfileStats, built-for-researchers), use:
+```css
+/* Light Mode */
+bg-white/70 backdrop-blur-xl border border-platinum shadow-xl
 
-Users told us the site "looks like it was made by an AI". These patterns were the main reason and are retired:
-
-- Glassmorphism (`backdrop-blur`, translucent white cards), except on sticky nav bars and chart tooltips
-- Hover lift (`hover:-translate-y-*`, growing shadows, `scale()` on hover). Hover changes colour or underline only
-- Gradient or glow backgrounds, blurred colour blobs, grid textures, pulsing dots
-- Animated counters. Numbers show their real value immediately
-- Tracked-caps "eyebrow" labels above headings, and headings that end in a full stop
-- Centred icon-in-a-tinted-square card grids. Use plain text columns with a top rule
-- Invented example people or numbers. Show real, consented data or nothing
-- Claims nobody can check ("Secure & private", "SSL Secured", "trusted by leading institutions")
-
-The full plan is the Claude Doc "scholar.name: from AI-generic to agency-grade".
-
-### v2 redesign: flag, tokens, tests
-
-- **Flag:** the new design is built behind `<html data-design="v2">` (`client/src/lib/designFlag.ts`). Off by default. Visit any page with `?design=v2` to turn it on for yourself (cookie), `?design=v1` to turn it off. Build with `VITE_DESIGN_V2=1` to turn it on for everyone.
-- **Tokens:** `client/src/styles/tokens-v2.css`, scoped to `[data-design="v2"]`. New v2 styles must be scoped the same way until launch.
-- **Fonts:** self-hosted via `@fontsource-variable` (imported in `main.tsx`), all subsets including Latin Extended for names with diacritics. No Google Fonts requests.
-- **Visual tests:** `npm run build:light && npm run test:visual`. Baselines live in `tests/visual/__screenshots__`. A redesign change behind the flag must leave them passing; update them (`npx playwright test --update-snapshots`) only for an intended v1 change.
-- **Share image:** `client/public/og-image.png` (1200×630). Marketing pages get their title, description and share image from `shared/marketingMeta.ts`, rendered on the server.
+/* Dark Mode */
+dark:bg-midnight/30 dark:border-white/20
+```
+Hover states: `hover:-translate-y-1 hover:shadow-2xl transition-all`
 
 ### Retired Colors — Do NOT Use
 
@@ -86,7 +74,7 @@ Never use raw Tailwind color classes without a `dark:` variant:
 | Body | Inter | 400 | `text-sm` → `text-base` |
 | Captions | Inter | 500 | `text-xs` |
 
-Fonts are self-hosted via `@fontsource-variable` packages imported in `client/src/main.tsx`. The active display serif is `Newsreader`; do not introduce a second serif without approval.
+Fonts loaded via Google Fonts `@import` in `client/src/index.css`. The active display serif is `Newsreader`; do not introduce a second serif without approval.
 
 ---
 
@@ -121,7 +109,8 @@ Use `<Skeleton />` from shadcn/ui for all data-loading components. Never use sta
 
 ### Empty States
 
-Plain block with:
+Centered card with:
+- Emoji or Lucide icon (4xl)
 - Title (`text-lg font-semibold`)
 - Description (`text-muted-foreground text-sm`)
 - Optional action button
@@ -185,8 +174,7 @@ Hide chat on high-focus or support-intent surfaces: auth pages, password pages, 
 |----------|-------|
 | Transition duration | 200ms (default), 300ms (expand/collapse) |
 | Easing | `ease-in-out` |
-| Reduced motion | Respect `prefers-reduced-motion` for all animations |
-| Hover | Colour or underline only; never move or scale an element |
+| Reduced motion | Respect `prefers-reduced-motion` for counters and animations |
 
 ---
 

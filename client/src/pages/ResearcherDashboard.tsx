@@ -1532,7 +1532,7 @@ export default function ResearcherDashboard() {
   const cardBodyStyle: React.CSSProperties = { padding: "20px 24px" };
 
   const cardTitleStyle: React.CSSProperties = {
-    fontFamily: "var(--font-serif)", fontSize: 18, fontWeight: 500,
+    fontFamily: "'Newsreader', serif", fontSize: 18, fontWeight: 500,
     color: "#0B1F3A", display: "flex", alignItems: "center", gap: 8, margin: 0,
   };
 
@@ -1616,7 +1616,7 @@ export default function ResearcherDashboard() {
           <div style={{ width: 64, height: 64, borderRadius: "50%", background: "rgba(11,31,58,.08)", display: "grid", placeItems: "center", margin: "0 auto 20px" }}>
             <BookOpen size={28} style={{ color: "#0B1F3A" }} />
           </div>
-          <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 24, fontWeight: 500, color: "#0B1F3A", margin: "0 0 10px" }}>
+          <h1 style={{ fontFamily: "'Newsreader', serif", fontSize: 24, fontWeight: 500, color: "#0B1F3A", margin: "0 0 10px" }}>
             Activate your portfolio
           </h1>
           <p style={{ fontSize: 15, color: "#44474D", lineHeight: 1.6, margin: "0 0 28px" }}>
@@ -1658,7 +1658,7 @@ export default function ResearcherDashboard() {
             <span style={{ width: 32, height: 32, borderRadius: 8, background: "#0B1F3A", display: "grid", placeItems: "center", flexShrink: 0 }}>
               <BookOpen size={16} style={{ color: "#FFC72E" }} />
             </span>
-            <span style={{ fontFamily: "var(--font-serif)", fontSize: 18, fontWeight: 500, color: "#0B1F3A", letterSpacing: "-0.01em" }}>
+            <span style={{ fontFamily: "'Newsreader', serif", fontSize: 18, fontWeight: 500, color: "#0B1F3A", letterSpacing: "-0.01em" }}>
               Scholar<span style={{ color: "#FFC72E" }}>.name</span>
             </span>
           </a>
@@ -1731,7 +1731,7 @@ export default function ResearcherDashboard() {
           return (
             <div style={{ background: "#FFF3E0", borderBottom: "1px solid #FF9800", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
               <span style={{ fontSize: 14, color: "#E65100", fontWeight: 600 }}>
-                Your free trial has ended. Choose a plan to keep your portfolio live.
+                🔔 Your free trial has ended. Choose a plan to keep your portfolio live.
               </span>
               <button
                 onClick={() => { window.scrollTo(0, 0); navigate(upgradeUrl); }}
@@ -1746,7 +1746,7 @@ export default function ResearcherDashboard() {
           return (
             <div style={{ background: "#FFF8E1", borderBottom: "1px solid #FFC72E", padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
               <span style={{ fontSize: 14, color: "#5D4037" }}>
-                <strong>{daysLeft} day{daysLeft !== 1 ? "s" : ""}</strong> left in your free trial.
+                ⏳ <strong>{daysLeft} day{daysLeft !== 1 ? "s" : ""}</strong> left in your free trial.
               </span>
               <button
                 onClick={() => { window.scrollTo(0, 0); navigate(upgradeUrl); }}
@@ -1760,7 +1760,7 @@ export default function ResearcherDashboard() {
         return (
           <div style={{ background: "rgba(11,31,58,.04)", borderBottom: "1px solid rgba(11,31,58,.08)", padding: "8px 16px", display: "flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
             <span style={{ fontSize: 13, color: "#44474D" }}>
-              Free trial: <strong>{daysLeft} days</strong> left.
+              🎉 Free trial active — <strong>{daysLeft} days</strong> remaining.
             </span>
             <button
               onClick={() => { window.scrollTo(0, 0); navigate(upgradeUrl); }}
@@ -1775,7 +1775,7 @@ export default function ResearcherDashboard() {
       <main className="flex-1 max-w-5xl mx-auto w-full px-4 py-8 space-y-8">
         {/* ═══════ Personalized Greeting ═══════ */}
         <div>
-          <h2 style={{ fontFamily: "var(--font-serif)", fontSize: "clamp(22px,3vw,30px)", fontWeight: 500, color: "#0B1F3A", margin: "0 0 4px", letterSpacing: "-0.01em" }}>
+          <h2 style={{ fontFamily: "'Newsreader', serif", fontSize: "clamp(22px,3vw,30px)", fontWeight: 500, color: "#0B1F3A", margin: "0 0 4px", letterSpacing: "-0.01em" }}>
             Welcome back,{" "}
             <em>
               {userData.user.firstName
@@ -1831,7 +1831,7 @@ export default function ResearcherDashboard() {
             <div style={{ background: "#fff", borderRadius: 12, border: "1px solid rgba(11,31,58,.08)", padding: "16px 20px" }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
                 <span style={{ fontSize: 12, letterSpacing: ".12em", textTransform: "uppercase", color: "#75777E", fontWeight: 600 }}>Profile Completion</span>
-                <span style={{ fontFamily: "var(--font-serif)", fontSize: 18, fontWeight: 600, color: "#0B1F3A" }}>{score}%</span>
+                <span style={{ fontFamily: "'Newsreader', serif", fontSize: 18, fontWeight: 600, color: "#0B1F3A" }}>{score}%</span>
               </div>
               <div style={{ height: 6, borderRadius: 99, background: "rgba(11,31,58,.08)", overflow: "hidden", marginBottom: 8 }}>
                 <div style={{ height: "100%", borderRadius: 99, background: "#FFC72E", width: `${score}%`, transition: "width .5s ease" }} />
@@ -1975,12 +1975,12 @@ export default function ResearcherDashboard() {
                       {label === "Status" ? (
                         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                           {tenant?.status === "active"
-                            ? <><CheckCircle size={18} style={{ color: "#059669" }} /><span style={{ fontSize: 18, fontWeight: 600, color: "#059669", fontFamily: "var(--font-serif)" }}>Live</span></>
-                            : <><AlertCircle size={18} style={{ color: "#d97706" }} /><span style={{ fontSize: 18, fontWeight: 600, color: "#d97706", fontFamily: "var(--font-serif)" }}>Pending</span></>
+                            ? <><CheckCircle size={18} style={{ color: "#059669" }} /><span style={{ fontSize: 18, fontWeight: 600, color: "#059669", fontFamily: "'Newsreader', serif" }}>Live</span></>
+                            : <><AlertCircle size={18} style={{ color: "#d97706" }} /><span style={{ fontSize: 18, fontWeight: 600, color: "#d97706", fontFamily: "'Newsreader', serif" }}>Pending</span></>
                           }
                         </div>
                       ) : (
-                        <p style={{ fontFamily: "var(--font-serif)", fontSize: 28, fontWeight: 600, color: "#0B1F3A", margin: 0 }}>{value}</p>
+                        <p style={{ fontFamily: "'Newsreader', serif", fontSize: 28, fontWeight: 600, color: "#0B1F3A", margin: 0 }}>{value}</p>
                       )}
                     </div>
                     <div style={{ width: 44, height: 44, borderRadius: 11, background: iconBg, display: "grid", placeItems: "center" }}>
@@ -2608,11 +2608,11 @@ export default function ResearcherDashboard() {
                   <div style={{ ...cardBodyStyle, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                     <div style={{ background: "#F8F9FA", borderRadius: 10, padding: "14px 16px", border: "1px solid rgba(11,31,58,.08)" }}>
                       <p style={{ fontSize: 12, color: "#75777E", margin: "0 0 4px" }}>Views</p>
-                      <p style={{ fontFamily: "var(--font-serif)", fontSize: 24, fontWeight: 600, color: "#0B1F3A", margin: 0 }}>{analyticsSummary.totalViews.toLocaleString()}</p>
+                      <p style={{ fontFamily: "'Newsreader', serif", fontSize: 24, fontWeight: 600, color: "#0B1F3A", margin: 0 }}>{analyticsSummary.totalViews.toLocaleString()}</p>
                     </div>
                     <div style={{ background: "#F8F9FA", borderRadius: 10, padding: "14px 16px", border: "1px solid rgba(11,31,58,.08)" }}>
                       <p style={{ fontSize: 12, color: "#75777E", margin: "0 0 4px" }}>Unique visitors</p>
-                      <p style={{ fontFamily: "var(--font-serif)", fontSize: 24, fontWeight: 600, color: "#0B1F3A", margin: 0 }}>{analyticsSummary.uniqueVisitors.toLocaleString()}</p>
+                      <p style={{ fontFamily: "'Newsreader', serif", fontSize: 24, fontWeight: 600, color: "#0B1F3A", margin: 0 }}>{analyticsSummary.uniqueVisitors.toLocaleString()}</p>
                     </div>
                   </div>
                 </div>

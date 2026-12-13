@@ -46,6 +46,7 @@ export default function VerifyEmailPage() {
 
           {status === "loading" && (
             <>
+              <div className="text-5xl mb-4">⏳</div>
               <p className="text-[#75777E] text-[15px]">Verifying your email…</p>
             </>
           )}

@@ -6,5 +6,4 @@ vite.config.ts.*
 *.tar.gz
 *.zip
 scholarsite_production_v*
-!production/test-results/
-playwright-report/
+!production/

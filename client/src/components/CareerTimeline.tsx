@@ -17,7 +17,7 @@ import {
   ReferenceLine,
   Legend,
 } from "recharts";
-import { TrendingUp, Calendar, Award } from "lucide-react";
+import { TrendingUp, Calendar, Award, Sparkles } from "lucide-react";
 import EmptyState from "@/components/EmptyState";
 
 interface CareerTimelineProps {
@@ -229,17 +229,6 @@ export default function CareerTimeline({ openalexId, researcherData: propResearc
     };
   }
 
-  // The chart window is capped (MAX_DISPLAY_SPAN_YEARS) and OpenAlex's
-  // counts_by_year only covers recent years, so take the first indexed year
-  // from the publication list itself.
-  const firstIndexedYear = useMemo(() => {
-    const years = (researcherData?.publications || [])
-      .map((p: any) => Number(p.publicationYear))
-      .filter((y: number) => Number.isFinite(y) && y > 1000);
-    return years.length > 0 ? Math.min(...years) : timelineData.careerStart;
-  }, [researcherData, timelineData.careerStart]);
-  const lastChartYear = timelineData.data[timelineData.data.length - 1]?.year;
-
   // Custom tooltip
   const CustomTooltip = ({ active, payload, label }: any) => {
     if (active && payload && payload.length) {
@@ -299,32 +288,32 @@ export default function CareerTimeline({ openalexId, researcherData: propResearc
   return (
     <div data-testid="section-career-timeline" className="space-y-6">
       {/* Milestone Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        {/* First indexed work */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {/* Career Span */}
         <Card className="bg-gradient-to-br from-primary/5 to-primary/10 border-primary/20">
           <CardContent className="p-4">
             <div className="flex items-center gap-2 mb-2">
               <Calendar className="w-4 h-4 text-primary" />
-              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">First indexed work</span>
+              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Career Span</span>
             </div>
-            <p className="text-2xl font-bold text-primary">{firstIndexedYear}</p>
+            <p className="text-2xl font-bold text-primary">{timelineData.totalYears} {timelineData.totalYears === 1 ? "year" : "years"}</p>
             <p className="text-xs text-muted-foreground mt-1">
-              Chart covers {timelineData.careerStart}–{lastChartYear}
+              {timelineData.careerStart} – {timelineData.data[timelineData.data.length - 1]?.year}
             </p>
           </CardContent>
         </Card>
 
-        {/* Busiest year */}
+        {/* Peak Year */}
         {timelineData.peakYear && (
           <Card className="bg-gradient-to-br from-accent/5 to-accent/10 border-accent/20">
             <CardContent className="p-4">
               <div className="flex items-center gap-2 mb-2">
                 <Award className="w-4 h-4 text-accent" />
-                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Busiest year</span>
+                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Peak Year</span>
               </div>
               <p className="text-2xl font-bold text-accent">{timelineData.peakYear}</p>
               <p className="text-xs text-muted-foreground mt-1">
-                Most works indexed in OpenAlex
+                Most productive year
               </p>
             </CardContent>
           </Card>
@@ -344,6 +333,23 @@ export default function CareerTimeline({ openalexId, researcherData: propResearc
           </CardContent>
         </Card>
 
+        {/* Key Milestone */}
+        {timelineData.milestones.length > 1 && (
+          <Card className="bg-gradient-to-br from-purple-500/5 to-purple-500/10 border-purple-500/20">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <Sparkles className="w-4 h-4 text-purple-600" />
+                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Milestone</span>
+              </div>
+              <p className="text-lg font-bold text-purple-600 leading-tight">
+                {timelineData.milestones[timelineData.milestones.length - 1]?.label}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                in {timelineData.milestones[timelineData.milestones.length - 1]?.year}
+              </p>
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       {/* Main Timeline Chart */}
@@ -422,10 +428,9 @@ export default function CareerTimeline({ openalexId, researcherData: propResearc
                       strokeDasharray="5 5"
                       strokeWidth={1.5}
                       label={{
-                        value: milestone.type === 'first_publication' ? 'First' : 'Busiest',
+                        value: milestone.type === 'first_publication' ? '🚀' : '⭐',
                         position: 'top',
-                        fontSize: 11,
-                        fill: '#5E5B55',
+                        fontSize: 14,
                       }}
                     />
                   ))}
@@ -459,7 +464,7 @@ export default function CareerTimeline({ openalexId, researcherData: propResearc
           {/* Chart Legend/Note */}
           <div className="mt-4 pt-4 border-t border-border">
             <p className="text-xs text-muted-foreground text-center">
-              Dashed lines mark the first year in the chart with indexed work and the year with the most indexed works. Data from OpenAlex.
+              🚀 Career start • ⭐ Peak productivity year{researcherData?.researcher ? " • Data from OpenAlex" : ""}
             </p>
           </div>
         </CardContent>
