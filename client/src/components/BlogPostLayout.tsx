@@ -95,7 +95,7 @@ export default function BlogPostLayout({
           <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 12px", borderRadius: 999, fontSize: 11.5, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", background: `${categoryColor(category)}14`, color: categoryColor(category), border: `1px solid ${categoryColor(category)}26`, marginBottom: 16 }}>
             {category}
           </span>
-          <h1 style={{ fontFamily: "'Newsreader', serif", fontSize: "clamp(28px,4vw,48px)", lineHeight: 1.1, fontWeight: 500, color: "#0B1F3A", margin: "0 0 20px", letterSpacing: "-0.02em" }}>
+          <h1 style={{ fontFamily: "var(--font-serif)", fontSize: "clamp(28px,4vw,48px)", lineHeight: 1.1, fontWeight: 500, color: "#0B1F3A", margin: "0 0 20px", letterSpacing: "-0.02em" }}>
             {title}
           </h1>
           <p style={{ fontSize: 17, color: "#44474D", lineHeight: 1.55, maxWidth: 580, margin: "0 auto 20px" }}>
@@ -121,7 +121,7 @@ export default function BlogPostLayout({
           <div style={{ borderRadius: 16, overflow: "hidden", height: 260, background: "linear-gradient(135deg, #081529 0%, #0B1F3A 50%, #17345b 100%)", position: "relative" }}>
             <div style={{ position: "absolute", inset: 0, background: "radial-gradient(ellipse at 78% 22%, rgba(255,199,46,.18), transparent 55%), repeating-linear-gradient(0deg, rgba(255,255,255,.028) 0 1px, transparent 1px 48px), repeating-linear-gradient(90deg, rgba(255,255,255,.028) 0 1px, transparent 1px 48px)" }} />
             <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <span style={{ fontFamily: "'Newsreader', serif", fontSize: "clamp(40px,6vw,80px)", color: "rgba(255,199,46,.25)", fontStyle: "italic", lineHeight: 1, userSelect: "none" }}>Scholar</span>
+              <span style={{ fontFamily: "var(--font-serif)", fontSize: "clamp(40px,6vw,80px)", color: "rgba(255,199,46,.25)", fontStyle: "italic", lineHeight: 1, userSelect: "none" }}>Scholar</span>
             </div>
           </div>
         </div>
@@ -136,8 +136,8 @@ export default function BlogPostLayout({
               /* prose overrides */
             }}>
             <style>{`
-              .post-body h2 { font-family: 'Newsreader', serif; font-size: 1.6em; font-weight: 600; color: #0B1F3A; margin: 2.2em 0 .6em; letter-spacing: -0.015em; line-height: 1.2; }
-              .post-body h3 { font-family: 'Newsreader', serif; font-size: 1.25em; font-weight: 600; color: #0B1F3A; margin: 1.8em 0 .5em; }
+              .post-body h2 { font-family: var(--font-serif); font-size: 1.6em; font-weight: 600; color: #0B1F3A; margin: 2.2em 0 .6em; letter-spacing: -0.015em; line-height: 1.2; }
+              .post-body h3 { font-family: var(--font-serif); font-size: 1.25em; font-weight: 600; color: #0B1F3A; margin: 1.8em 0 .5em; }
               .post-body p { margin: 0 0 1.1em; }
               .post-body ul, .post-body ol { padding-left: 1.4em; margin: 0 0 1.1em; }
               .post-body li { margin-bottom: .5em; }
@@ -182,7 +182,7 @@ export default function BlogPostLayout({
 
         {/* Related posts */}
         <div style={{ maxWidth: 780, margin: "48px auto 0", padding: "0 24px" }}>
-          <h3 style={{ fontFamily: "'Newsreader', serif", fontSize: 20, color: "#0B1F3A", fontWeight: 600, margin: "0 0 18px" }}>More from the blog</h3>
+          <h3 style={{ fontFamily: "var(--font-serif)", fontSize: 20, color: "#0B1F3A", fontWeight: 600, margin: "0 0 18px" }}>More from the blog</h3>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }} className="related-grid">
             <style>{`.related-grid { } @media (max-width: 560px) { .related-grid { grid-template-columns: 1fr !important; } }`}</style>
             {RELATED_POSTS.filter((p) => !url.endsWith("/" + p.slug)).slice(0, 2).map(({ cat, title: t, slug }) => (
@@ -190,7 +190,7 @@ export default function BlogPostLayout({
                 onClick={(e) => { e.preventDefault(); navigate(`/blog/${slug}`); }}
                 style={{ background: "#fff", borderTop: "1px solid rgba(11,31,58,.2)", padding: "14px 0", textDecoration: "none", display: "block" }}>
                 <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".12em", textTransform: "uppercase", color: categoryColor(cat), display: "block", marginBottom: 6 }}>{cat}</span>
-                <span style={{ fontSize: 15, color: "#0B1F3A", fontFamily: "'Newsreader', serif", fontWeight: 500, lineHeight: 1.3 }}>{t}</span>
+                <span style={{ fontSize: 15, color: "#0B1F3A", fontFamily: "var(--font-serif)", fontWeight: 500, lineHeight: 1.3 }}>{t}</span>
               </a>
             ))}
           </div>
@@ -199,7 +199,7 @@ export default function BlogPostLayout({
         {/* CTA band */}
         <div style={{ margin: "60px 0 0", background: "#0B1F3A", padding: "56px 32px" }}>
           <div style={{ maxWidth: 780, margin: "0 auto" }}>
-            <h2 style={{ fontFamily: "'Newsreader', serif", fontSize: "clamp(24px,3.4vw,34px)", color: "#fff", fontWeight: 500, lineHeight: 1.15, margin: "0 0 12px", letterSpacing: "-0.015em" }}>
+            <h2 style={{ fontFamily: "var(--font-serif)", fontSize: "clamp(24px,3.4vw,34px)", color: "#fff", fontWeight: 500, lineHeight: 1.15, margin: "0 0 12px", letterSpacing: "-0.015em" }}>
               See what your own site would look like.
             </h2>
             <p style={{ color: "rgba(255,255,255,.75)", fontSize: 15, lineHeight: 1.55, margin: "0 0 24px" }}>

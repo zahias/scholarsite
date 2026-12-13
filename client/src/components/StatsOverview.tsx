@@ -51,7 +51,7 @@ export default function StatsOverview({ openalexId }: StatsOverviewProps) {
             key={item.label}
             style={{ background: "#fff", borderRadius: 4, border: "1px solid rgba(11,31,58,.12)", padding: "18px 20px", textAlign: "center" }}
           >
-            <div style={{ fontFamily: "'Newsreader', serif", fontSize: "clamp(22px,2.8vw,30px)", fontWeight: 600, color: "#0B1F3A", lineHeight: 1 }} data-testid={`stat-${item.label.toLowerCase().replace(" ", "-")}`}>
+            <div style={{ fontFamily: "var(--font-serif)", fontSize: "clamp(22px,2.8vw,30px)", fontWeight: 600, color: "#0B1F3A", lineHeight: 1 }} data-testid={`stat-${item.label.toLowerCase().replace(" ", "-")}`}>
               {item.value.toLocaleString()}
             </div>
             <div style={{ fontSize: 11.5, color: "#75777E", textTransform: "uppercase", letterSpacing: ".1em", marginTop: 4 }}>{item.label}</div>
