@@ -11,13 +11,6 @@ import EmptyState from "@/components/EmptyState";
 import { titleCaseName } from "@shared/formatName";
 import { trackProfileEvent } from "@/lib/profileViewTracking";
 
-// Public OpenAlex previews used as the landing page's example site. These are
-// well-known researchers who have died, so nobody can claim them: the claim
-// banner is replaced with a note saying it's an example built from public data.
-const EXAMPLE_PROFILES: Record<string, { lifespan: string }> = {
-  A5037710835: { lifespan: "1918\u20131988" }, // Richard P. Feynman
-};
-
 function ResearcherProfileInner() {
   const { id } = useParams();
   const [, navigate] = useLocation();
@@ -53,9 +46,9 @@ function ResearcherProfileInner() {
   const seoTitle = profile ? `${profile.displayName || researcher?.display_name} - Research Profile` : "Research Profile";
   const seoDescription = profile?.bio || (researcher
     ? `${profile?.displayName || researcher.display_name} - ${researcher?.works_count || 0} publications, ${researcher?.cited_by_count || 0} citations, h-index: ${researcher?.summary_stats?.h_index || 0}`
-    : "Research profile on Scholar.name");
+    : "Research Profile Platform");
   const profileUrl = typeof window !== "undefined" ? window.location.href : "";
-  const profileImage = profile?.profileImageUrl || undefined;
+  const profileImage = profile?.profileImageUrl || "https://images.unsplash.com/photo-1582750433449-648ed127bb54?ixlib=rb-4.0.3&auto=format&fit=crop&w=500&h=500";
 
   const structuredData = useMemo(() => {
     if (!profile) return null;
@@ -68,6 +61,7 @@ function ResearcherProfileInner() {
       "affiliation": profile.currentAffiliation ? { "@type": "Organization", "name": profile.currentAffiliation } : undefined,
       "url": profileUrl,
       "image": profileImage,
+      "email": profile.contactEmail || undefined,
       "alumniOf": researcherData?.affiliations?.map((aff: any) => ({ "@type": "Organization", "name": aff.institutionName })),
       "knowsAbout": researcherData?.topics?.slice(0, 10).map((topic: any) => topic.displayName),
       "sameAs": [`https://openalex.org/authors/${openalexId}`, profile.cvUrl].filter(Boolean),
@@ -128,15 +122,7 @@ function ResearcherProfileInner() {
   const displayName = titleCaseName(profile?.displayName) || titleCaseName(researcher?.display_name) || "Researcher";
   const isPreview = !!researcherData?.isPreview;
   const claimState = researcherData?.claimState || (isPreview ? "unclaimed" : "active");
-  const exampleProfile = isPreview && claimState === "unclaimed" ? EXAMPLE_PROFILES[openalexId] : undefined;
-  const previewBanner = exampleProfile
-    ? {
-        desktop: `An example site, built from ${displayName}'s public OpenAlex record (${exampleProfile.lifespan}). Not affiliated with Scholar.name.`,
-        mobile: `Example site from ${displayName}'s public record.`,
-        action: "Build mine",
-        onClick: () => { window.scrollTo(0, 0); navigate("/"); },
-      }
-    : claimState === "inactive"
+  const previewBanner = claimState === "inactive"
     ? {
         // Don't announce to visitors that the owner's plan lapsed.
         desktop: "Showing this researcher's public OpenAlex record.",
@@ -197,6 +183,7 @@ function ResearcherProfileInner() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
+                <div className="w-2 h-2 bg-white rounded-full animate-pulse" />
                 <p className="text-white text-sm md:text-base font-medium">
                   <span className="hidden lg:inline">{previewBanner.desktop}</span>
                   <span className="lg:hidden">{previewBanner.mobile}</span>

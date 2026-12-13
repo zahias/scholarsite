@@ -92,7 +92,7 @@ export default function ProfileSections({ sections }: ProfileSectionsProps) {
               <Card
                 key={section.id}
                 id={section.id}
-                className={`border ${colors.border} scroll-mt-24`}
+                className={`border ${colors.border} shadow-sm hover:shadow-md transition-shadow scroll-mt-24`}
               >
                 <CardHeader className="pb-3">
                   <CardTitle className="flex items-center gap-3 text-lg">

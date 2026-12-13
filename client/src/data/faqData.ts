@@ -12,22 +12,22 @@ export const faqs: FaqItem[] = [
   {
     question: "How accurate is the publication matching?",
     answer:
-      "Good for distinctive names, weaker for common ones. If you share a name with someone in your field, some of their papers may land on your record, or yours on theirs. You can see every attributed paper and flag the wrong ones with the \"Report an issue\" button. Adding your institution or ORCID iD when you search helps most.",
+      "OpenAlex uses advanced algorithms, but no system is perfect for common names. You can see all attributed publications and use the \"Report an issue\" button to flag any that don\u2019t belong to you.",
   },
   {
     question: "Can I edit my publications?",
     answer:
-      "You control your bio, photo, theme and featured works, and you can add papers OpenAlex is missing by DOI or by hand. For mistakes in the OpenAlex record itself, use the \"Report an issue\" button and we\u2019ll help you request a correction at the source.",
+      "You control your bio, photo, themes, and featured works. The publication list comes from OpenAlex \u2014 use the \"Report an issue\" button on your profile and we\u2019ll guide you through requesting corrections.",
   },
   {
     question: "Can I use my own domain?",
     answer:
-      "On the Pro plan, yes (for example yourname.com). Starter sites live at yourname.scholar.name.",
+      "Yes! Pro plan includes custom domains (yourname.com). Starter uses yourname.scholar.name. Both are professional and memorable.",
   },
   {
     question: "What happens if I cancel?",
     answer:
-      "Email support@scholar.name (there is a link in your dashboard settings) and we\u2019ll cancel it. Your site stays up until the billing period ends, then goes private. Nothing is deleted, so you can come back later.",
+      "Cancel anytime from your dashboard settings. Your profile stays active until the billing period ends, then becomes private (not deleted). Reactivate anytime.",
   },
   {
     question: "How does the auto-sync work?",
@@ -37,6 +37,6 @@ export const faqs: FaqItem[] = [
   {
     question: "Can I share my profile during the free trial?",
     answer:
-      "Yes. Once we\u2019ve confirmed the profile is yours, the site is public for the whole 14-day trial. After the trial, pick a plan to keep it up.",
+      "Yes! Your portfolio goes live immediately when you sign up. The 14-day free trial gives you full access. After the trial, choose a plan to keep it active.",
   },
 ];

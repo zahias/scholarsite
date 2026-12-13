@@ -67,7 +67,7 @@ export default function GlobalNav({
 
               {!hideSignup && (
                 <Button asChild variant="primary-cta" size="sm" data-testid="button-get-started-nav">
-                  <Link href="/signup" onClick={handleNavClick}>Start the trial</Link>
+                  <Link href="/signup" onClick={handleNavClick}>Create Your Portfolio</Link>
                 </Button>
               )}
             </div>
@@ -109,7 +109,7 @@ export default function GlobalNav({
               )}
               {!hideSignup && (
                 <Button asChild variant="primary-cta" className="w-full">
-                  <Link href="/signup" onClick={handleNavClick}>Start the trial</Link>
+                  <Link href="/signup" onClick={handleNavClick}>Create Your Portfolio</Link>
                 </Button>
               )}
           </div>

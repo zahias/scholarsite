@@ -82,18 +82,40 @@ const STRENGTH_LABELS = ["", "Weak", "Fair", "Strong"];
 function BenefitsPanel() {
   return (
     <div className="signup-benefits-grid rounded-r-2xl overflow-hidden flex flex-col justify-between px-10 py-12">
+      {/* Mini profile preview */}
       <div>
-        <h2 className="font-serif text-white text-[24px] leading-[1.2] font-medium mb-8 max-w-[360px]">
-          What happens after you sign up
-        </h2>
+        <div className="bg-white/[.06] border border-white/10 rounded-[14px] px-[22px] py-5 mb-9">
+          <div className="flex items-center gap-3 mb-3.5">
+            <div className="w-11 h-11 rounded-full bg-[linear-gradient(135deg,#FFC72E,#FFB700)] grid place-items-center">
+              <span className="font-serif text-lg text-midnight font-bold italic">J</span>
+            </div>
+            <div>
+              <div className="text-white font-semibold text-sm">Jane Smith, PhD</div>
+              <div className="text-white/55 text-xs">jane-smith.scholar.name</div>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-2 mb-3">
+            {[["142", "h-index"], ["412", "papers"], ["189k", "citations"]].map(([val, label]) => (
+              <div key={label} className="bg-white/[.08] rounded-lg px-2.5 py-2 text-center">
+                <div className="font-serif text-lg text-warm font-semibold leading-none">{val}</div>
+                <div className="text-[10px] text-white/50 uppercase tracking-[.1em] mt-0.5">{label}</div>
+              </div>
+            ))}
+          </div>
+          <div className="flex gap-1.5 flex-wrap">
+            {["CRISPR", "Gene Editing", "Biochemistry"].map((t) => (
+              <span key={t} className="text-[10.5px] bg-warm/15 text-warm px-2 py-[3px] rounded-full border border-warm/25">{t}</span>
+            ))}
+          </div>
+        </div>
 
         {/* Benefits list */}
         <div className="flex flex-col gap-4">
           {[
-            ["We find your papers", "Your site is built from your OpenAlex record. Common name? Add your institution or ORCID iD when you search."],
-            ["We check it's you", "Before the site goes public we confirm the profile belongs to you."],
-            ["It stays current", "Once a month we check OpenAlex for new papers and citations and update the site."],
-            ["14 days free", `No card needed. After that, Starter is $${PRICING.starter.monthly} a month.`],
+            ["Auto-sync publications", "Linked to OpenAlex — checked monthly for newly indexed works."],
+            ["Your own address", "A link like your-name.scholar.name for your email signature and CV."],
+            ["Citation analytics", "Track your h-index, i10, and citation trends over time."],
+            ["14-day free trial", `Full access, no credit card required. Starter from $${PRICING.starter.monthly}/mo after.`],
           ].map(([title, desc]) => (
             <div key={title as string} className="flex gap-3 items-start">
               <div className="w-[22px] h-[22px] rounded-full bg-warm/15 border border-warm/30 grid place-items-center shrink-0 mt-px">
@@ -337,7 +359,7 @@ export default function SignupPage() {
     <div className="auth-page-shell">
       <SEO
         title="Sign Up — Scholar.name"
-        description="Create your free academic portfolio on Scholar.name. Built from your OpenAlex record, 14 days free."
+        description="Create your free academic portfolio on Scholar.name. Showcase publications, citations, and career milestones."
         url="https://scholar.name/signup"
         type="website"
       />

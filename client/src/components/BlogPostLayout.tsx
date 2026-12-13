@@ -25,12 +25,6 @@ const CATEGORY_COLORS: Record<string, string> = {
   "Open Science": "#2B5BD7",
 };
 
-const RELATED_POSTS = [
-  { cat: "Analytics", title: "What Is an H-Index and How Do You Track It?", slug: "what-is-h-index" },
-  { cat: "Career", title: "Academic CV vs. Research Portfolio Website: What's the Difference?", slug: "academic-cv-vs-research-portfolio" },
-  { cat: "Tools", title: "How to Create an Academic Portfolio Website (Step by Step)", slug: "how-to-create-academic-portfolio" },
-];
-
 function categoryColor(cat: string) {
   return CATEGORY_COLORS[cat] ?? "#0B1F3A";
 }
@@ -172,23 +166,33 @@ export default function BlogPostLayout({
           </div>
         </div>
 
-        {/* Author */}
+        {/* Author card */}
         <div style={{ maxWidth: 780, margin: "48px auto 0", padding: "0 24px" }}>
-          <p style={{ fontSize: 14, color: "#44474D", lineHeight: 1.6, borderTop: "1px solid rgba(11,31,58,.12)", paddingTop: 16, margin: 0 }}>
-            Written by the people who build Scholar.name. Spotted an error? Email{" "}
-            <a href="mailto:support@scholar.name" style={{ color: "#0B1F3A", textDecoration: "underline" }}>support@scholar.name</a>.
-          </p>
+          <div style={{ background: "#F0F4F8", borderRadius: 14, padding: "24px 28px", display: "flex", gap: 20, alignItems: "flex-start", border: "1px solid rgba(11,31,58,.06)" }}>
+            <div style={{ width: 52, height: 52, borderRadius: "50%", background: "linear-gradient(135deg, #0B1F3A, #17345b)", display: "grid", placeItems: "center", flexShrink: 0 }}>
+              <span style={{ fontFamily: "'Newsreader', serif", fontSize: 20, color: "#FFC72E", fontWeight: 600, fontStyle: "italic" }}>S</span>
+            </div>
+            <div>
+              <div style={{ fontWeight: 600, color: "#0B1F3A", marginBottom: 2 }}>Scholar Editorial Team</div>
+              <div style={{ fontSize: 13, color: "#44474D", lineHeight: 1.5 }}>The Scholar.name editorial team covers research productivity, academic visibility, and the tools shaping modern scholarship.</div>
+            </div>
+          </div>
         </div>
 
         {/* Related posts */}
         <div style={{ maxWidth: 780, margin: "48px auto 0", padding: "0 24px" }}>
-          <h3 style={{ fontFamily: "'Newsreader', serif", fontSize: 20, color: "#0B1F3A", fontWeight: 600, margin: "0 0 18px" }}>More from the blog</h3>
+          <h3 style={{ fontFamily: "'Newsreader', serif", fontSize: 20, color: "#0B1F3A", fontWeight: 600, margin: "0 0 18px" }}>More from the Journal</h3>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }} className="related-grid">
             <style>{`.related-grid { } @media (max-width: 560px) { .related-grid { grid-template-columns: 1fr !important; } }`}</style>
-            {RELATED_POSTS.filter((p) => !url.endsWith("/" + p.slug)).slice(0, 2).map(({ cat, title: t, slug }) => (
+            {[
+              { cat: "Methods", title: "Building a Reproducible Research Workflow", slug: "reproducible-research-workflow" },
+              { cat: "Analytics", title: "Understanding Your h-Index and What It Really Means", slug: "understanding-h-index" },
+            ].map(({ cat, title: t, slug }) => (
               <a key={slug} href={`/blog/${slug}`}
                 onClick={(e) => { e.preventDefault(); navigate(`/blog/${slug}`); }}
-                style={{ background: "#fff", borderTop: "1px solid rgba(11,31,58,.2)", padding: "14px 0", textDecoration: "none", display: "block" }}>
+                style={{ background: "#fff", border: "1px solid rgba(11,31,58,.08)", borderRadius: 12, padding: "18px 20px", textDecoration: "none", display: "block", transition: "box-shadow .15s, transform .15s" }}
+                onMouseEnter={(e) => { (e.currentTarget as HTMLAnchorElement).style.transform = "translateY(-2px)"; (e.currentTarget as HTMLAnchorElement).style.boxShadow = "0 8px 24px -8px rgba(11,31,58,.12)"; }}
+                onMouseLeave={(e) => { (e.currentTarget as HTMLAnchorElement).style.transform = ""; (e.currentTarget as HTMLAnchorElement).style.boxShadow = ""; }}>
                 <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".12em", textTransform: "uppercase", color: categoryColor(cat), display: "block", marginBottom: 6 }}>{cat}</span>
                 <span style={{ fontSize: 15, color: "#0B1F3A", fontFamily: "'Newsreader', serif", fontWeight: 500, lineHeight: 1.3 }}>{t}</span>
               </a>
@@ -197,17 +201,19 @@ export default function BlogPostLayout({
         </div>
 
         {/* CTA band */}
-        <div style={{ margin: "60px 0 0", background: "#0B1F3A", padding: "56px 32px" }}>
-          <div style={{ maxWidth: 780, margin: "0 auto" }}>
-            <h2 style={{ fontFamily: "'Newsreader', serif", fontSize: "clamp(24px,3.4vw,34px)", color: "#fff", fontWeight: 500, lineHeight: 1.15, margin: "0 0 12px", letterSpacing: "-0.015em" }}>
-              See what your own site would look like.
+        <div style={{ margin: "60px 0 0", background: "linear-gradient(135deg, #081529 0%, #0B1F3A 60%, #17345b 100%)", padding: "64px 32px", textAlign: "center", position: "relative", overflow: "hidden" }}>
+          <div style={{ position: "absolute", inset: 0, background: "radial-gradient(ellipse at 70% 0%, rgba(255,199,46,.15), transparent 55%), repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 48px)", pointerEvents: "none" }} />
+          <div style={{ position: "relative", zIndex: 1, maxWidth: 520, margin: "0 auto" }}>
+            <span style={{ display: "inline-block", fontFamily: "'Newsreader', serif", fontSize: 11, letterSpacing: ".22em", textTransform: "uppercase", color: "#FFC72E", fontWeight: 600, marginBottom: 16 }}>Scholar.name</span>
+            <h2 style={{ fontFamily: "'Newsreader', serif", fontSize: "clamp(26px,4vw,38px)", color: "#fff", fontWeight: 500, lineHeight: 1.12, margin: "0 0 14px", letterSpacing: "-0.015em" }}>
+              Build your own research <em style={{ fontStyle: "italic", color: "#FFC72E" }}>portfolio</em>.
             </h2>
-            <p style={{ color: "rgba(255,255,255,.75)", fontSize: 15, lineHeight: 1.55, margin: "0 0 24px" }}>
-              Search your name. If OpenAlex has your papers, the site is built on the spot. 14 days free, no card needed.
+            <p style={{ color: "rgba(255,255,255,.7)", fontSize: 15, lineHeight: 1.55, margin: "0 0 28px" }}>
+              Join researchers who've replaced outdated faculty pages with a living, auto-updated portfolio — in under 5 minutes.
             </p>
-            <button onClick={() => { window.scrollTo(0, 0); navigate("/"); }}
-              style={{ padding: "12px 22px", background: "#FFC72E", color: "#3D2E00", borderRadius: 4, fontSize: 15, fontWeight: 600, fontFamily: "inherit", border: "none", cursor: "pointer" }}>
-              Search my name
+            <button onClick={() => { window.scrollTo(0, 0); navigate("/signup"); }}
+              style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "14px 28px", background: "#FFC72E", color: "#6F5400", borderRadius: 8, fontSize: 15, fontWeight: 700, fontFamily: "inherit", border: "none", cursor: "pointer", letterSpacing: ".01em" }}>
+              Start Free — No Credit Card Needed
             </button>
           </div>
         </div>
